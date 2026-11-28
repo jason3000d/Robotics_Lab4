@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terrain Robot Simulator</title>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+<style>
+/* VOICE: a calm lab bench instrument — precise, readable, no decoration.
+   IDEA: an oscilloscope bench beside a test track: side-view track on top, traces below.
+   PICTURE: the robot on the course (ramp, block, wall) drawn large, with live traces.
+   COLOUR and TYPE: white bench, graphite ink; the five class colours from the hub light. Figtree.
+   LAYOUT: track + traces + console left, controls column right; stacks on narrow screens. */
+@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap');
+:root{color-scheme:light dark;
+  --bg:light-dark(#f6f7f8,#101214);--panel:light-dark(#ffffff,#181b1f);--ink:light-dark(#15181c,#e8eaed);
+  --muted:light-dark(#5d646d,#9aa1aa);--line:light-dark(#e1e4e8,#2a2f35);--soft:light-dark(#f0f2f4,#20242a);
+  --track:light-dark(#3b4048,#c9ced5);--floor:light-dark(#eceff2,#1d2126);
+  --L:#2e9e5b;--U:#e8871e;--D:#1a9fc0;--S:#c03ca8;--B:#d6453d;--accent:#0a5cff;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 Figtree,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+header h1{font-size:18px;font-weight:800;margin:0 12px 0 0;letter-spacing:.1px}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 380px;min-height:calc(100vh - 58px)}
+.stage{display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--line)}
+.fig{position:relative}.fig>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.scene{height:clamp(260px,42vh,440px);background:var(--panel)}
+.chart{height:190px;background:var(--panel);border-top:1px solid var(--line)}
+.overlay{position:absolute;left:12px;top:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;pointer-events:none;max-width:calc(100% - 24px)}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;font-size:13px;font-weight:600;background:var(--soft);border:1px solid var(--line);white-space:nowrap}
+.chip i{width:10px;height:10px;border-radius:50%;display:inline-block;background:var(--muted)}
+.drop{position:absolute;inset:8px;border:2px dashed var(--accent);border-radius:10px;display:none;align-items:center;justify-content:center;font-weight:700;color:var(--accent);background:color-mix(in srgb,var(--panel) 85%,transparent)}
+.console{flex:1;display:flex;flex-direction:column;min-height:220px;border-top:1px solid var(--line)}
+.conhead{display:flex;gap:6px;align-items:center;padding:6px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+.conhead b{font-size:13px;margin-right:auto}
+pre.log{margin:0;flex:1;min-height:200px;max-height:46vh;overflow:auto;background:#121418;color:#d9dde3;font:12px/1.5 var(--mono);padding:8px 12px;white-space:pre-wrap;word-break:break-word}
+pre.log .w{color:#f5b84a}pre.log .e{color:#ff7a70}pre.log .g{color:#7fd69a}pre.log .s{color:#8fb6ff}
+.side{background:var(--panel);overflow-y:auto}
+section{padding:12px 16px;border-bottom:1px solid var(--line)}
+section h2{font-size:14px;margin:0 0 8px;font-weight:700}
+.note{font-size:13px;color:var(--muted);margin:6px 0 0}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+button,select,input[type=text],input[type=number]{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:6px 11px;min-height:34px}
+button{cursor:pointer;font-weight:600}
+button:hover{border-color:var(--muted)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.on{background:color-mix(in srgb,var(--accent) 14%,var(--panel));border-color:var(--accent);color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+input[type=text]{width:100%}
+input[type=number]{width:72px}
+.steps{display:grid;gap:8px}
+.step{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
+.step .n{grid-row:span 2;width:26px;height:26px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-weight:800;font-size:13px}
+.step .t{font-weight:700;font-size:14px}
+.step .d{font-size:12.5px;color:var(--muted);grid-column:2}
+.step button{grid-row:span 2;grid-column:3}
+.step.done .n{background:var(--L);color:#fff}
+.step.busy .n{background:var(--accent);color:#fff}
+.opts{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;font-size:13.5px;margin-top:8px}
+.opts input[type=text]{font:13px var(--mono)}
+.hubwrap{display:flex;gap:16px;align-items:center}
+.matrix{display:grid;grid-template-columns:repeat(5,16px);gap:3px;padding:8px;background:#0d0f12;border-radius:10px;border:4px solid #d7dbe0}
+.matrix div{width:16px;height:16px;border-radius:3px;background:#2a2f36}
+.matrix div.on{background:#ffd8a0;box-shadow:0 0 6px #ffcc80}
+.hubbtns{display:grid;grid-template-columns:repeat(3,48px);gap:6px;align-items:center}
+.hubbtns button{min-height:44px;padding:0;font-size:18px}
+.hubbtns .bt{grid-column:3;grid-row:1}
+.light{width:46px;height:12px;border-radius:6px;background:#2a2f36;margin:6px auto 0}
+.readout{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;font-size:13.5px;margin-top:10px}
+.readout span:nth-child(odd){color:var(--muted)}
+.readout span:nth-child(even){font-variant-numeric:tabular-nums;text-align:right;font-weight:600}
+.scenes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.scenes button{padding:6px 4px;font-size:13px}
+.sliders{display:grid;grid-template-columns:minmax(0,1fr) 120px 48px;gap:6px 8px;align-items:center;font-size:13.5px}
+.sliders output{text-align:right;font-variant-numeric:tabular-nums}
+.files{max-height:210px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:8px}
+.files div{display:flex;gap:8px;align-items:center;padding:5px 10px;font:12.5px var(--mono);cursor:pointer;border-bottom:1px solid var(--line)}
+.files div:last-child{border-bottom:0}
+.files div:hover{background:var(--soft)}
+.files em{margin-left:auto;font-style:normal;font:600 11px Figtree,sans-serif;padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--U) 20%,transparent);color:var(--U)}
+.files em.new{background:color-mix(in srgb,var(--L) 20%,transparent);color:var(--L)}
+.changed label{display:flex;gap:8px;align-items:center;font:12.5px var(--mono);padding:2px 0}
+.editor{position:fixed;inset:5vh 5vw;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.3);display:none;flex-direction:column;z-index:10}
+.editor .eh{display:flex;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+.editor .eh b{margin-right:auto;font-family:var(--mono);font-size:14px}
+.editor textarea{flex:1;border:0;padding:12px 14px;font:13px/1.5 var(--mono);background:var(--panel);color:var(--ink);resize:none;outline:none}
+.status{font-size:13px;color:var(--muted)}
+.warn{color:var(--U)}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.stage{border-right:0}.scenes{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Terrain Robot Simulator</h1>
+  <select id="scriptSel" title="Hub script to run with your own button presses"></select>
+  <button id="runBtn" class="primary">Run</button>
+  <button id="stopBtn" disabled>Stop</button>
+  <select id="speedSel" title="Simulation speed">
+    <option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option>
+    <option value="4">4×</option><option value="10">10×</option><option value="0">Max</option>
+    <option value="instant">Instant (no animation)</option>
+  </select>
+  <span class="chip" id="modeChip"><i></i><span>Python not loaded</span></span>
+  <span class="status" id="simTime"></span>
+</header>
+
+<div class="app">
+  <div class="stage">
+    <div class="fig scene" id="sceneFig">
+      <canvas id="cv"></canvas>
+      <div class="overlay" id="ovl"></div>
+      <div class="drop" id="drop">Drop your Robotics_Lab4 folder to load it</div>
+    </div>
+    <div class="fig chart"><canvas id="chart"></canvas></div>
+    <div class="console">
+      <div class="conhead"><b>Console</b><span class="status" id="copyMsg"></span><button id="copyLog">Copy</button><button id="clearLog">Clear</button></div>
+      <pre class="log" id="log"></pre>
+    </div>
+  </div>
+
+  <aside class="side">
+    <section>
+      <h2>Your Lab4 folder</h2>
+      <div id="deskRow" style="display:none">
+        <input type="text" id="pathIn" spellcheck="false" value="~/Documents/UTA local/CSE-5364 Robotics/Robotics_Lab4">
+        <div class="row" style="margin-top:6px"><button id="loadPath" class="primary">Load folder</button><button id="reloadPath">Reload</button></div>
+      </div>
+      <div class="row" id="pickRow">
+        <button id="pickBtn">Choose folder…</button>
+        <input type="file" id="dirIn" webkitdirectory multiple hidden>
+        <button id="builtinBtn">Use built-in Lab4 code</button>
+      </div>
+      <div class="row" id="installRow" style="display:none;margin-top:6px"><button id="installBtn">Install as app to load by path</button></div>
+      <p class="note" id="srcNote"></p>
+      <div class="files" id="fileList"></div>
+      <div id="changedBox" style="display:none;margin-top:10px">
+        <div class="note" style="margin:0 0 4px">Changed by the simulator (not saved yet):</div>
+        <div class="changed" id="changedList"></div>
+        <div class="row" style="margin-top:6px">
+          <button id="saveBtn">Save checked to folder</button>
+          <button id="zipBtn">Download checked (.zip)</button>
+        </div>
+        <p class="note" id="saveNote"></p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Lab steps</h2>
+      <div class="steps" id="steps"></div>
+      <div class="opts">
+        <label for="nTrain">Training trials per label</label><input type="number" id="nTrain" value="10" min="1" max="60">
+        <label for="nTest">Test trials per label</label><input type="number" id="nTest" value="4" min="1" max="40">
+        <label for="trainArgs" style="grid-column:1/-1">train.py arguments</label>
+        <input type="text" id="trainArgs" style="grid-column:1/-1" value="--data data_sim/train_*" spellcheck="false">
+        <label for="apLive">Autopilot drives the live demo</label><input type="checkbox" id="apLive" checked>
+      </div>
+      <div class="row" style="margin-top:10px"><button id="allBtn">Run steps 2 → 5 instantly</button></div>
+      <p class="note">Simulated data goes to <code>data_sim/</code>, so it never mixes with your real <code>data/</code> files. Nothing is written to your folder until you press Save.</p>
+    </section>
+
+    <section>
+      <h2>Hub</h2>
+      <div class="hubwrap">
+        <div><div class="matrix" id="matrix"></div><div class="light" id="light"></div></div>
+        <div>
+          <div class="hubbtns">
+            <button data-btn="LEFT" title="Left (← key)">◀</button>
+            <button data-btn="CENTER" title="Center (Enter)">●</button>
+            <button data-btn="RIGHT" title="Right (→ key)">▶</button>
+          </div>
+          <div class="row" style="margin-top:6px"><button data-btn="BLUETOOTH" title="Bluetooth button (B key) — your robot.py makes this the stop button" style="width:100%">Bluetooth</button></div>
+        </div>
+      </div>
+      <div class="readout">
+        <span>truth</span><span id="rTruth">–</span>
+        <span>pitch</span><span id="rPitch">–</span>
+        <span>wheel speed</span><span id="rSpd">–</span>
+        <span>motor load</span><span id="rLoad">–</span>
+        <span>forward accel</span><span id="rAx">–</span>
+        <span>display matches truth</span><span id="rMatch">–</span>
+      </div>
+      <p class="note">Hold a button to press it. Keyboard: ← → Enter, B.</p>
+    </section>
+
+    <section>
+      <h2>Place the robot</h2>
+      <div class="scenes" id="scenes"></div>
+      <div class="row" style="margin-top:8px">
+        <button id="liftBtn">Lift onto block</button>
+        <button id="holdBtn">Hold by hand</button>
+      </div>
+      <p class="note">Works while a program runs (live mode), like picking the robot up during the demo.</p>
+    </section>
+
+    <section>
+      <h2>World</h2>
+      <div class="sliders">
+        <label for="ramp">Ramp angle (°)</label><input type="range" id="ramp" min="4" max="20" step="0.5" value="12"><output id="rampO">12</output>
+        <label for="rampLen">Ramp length (mm)</label><input type="range" id="rampLen" min="300" max="1500" step="50" value="800"><output id="rampLenO">800</output>
+        <label for="noise">Sensor noise ×</label><input type="range" id="noise" min="0" max="3" step="0.1" value="1"><output id="noiseO">1</output>
+        <label for="variation">Trial-to-trial variation</label><input type="range" id="variation" min="0" max="1" step="0.05" value="0.5"><output id="variationO">0.5</output>
+        <label for="battery">Battery</label><input type="range" id="battery" min="0.5" max="1" step="0.05" value="1"><output id="batteryO">1</output>
+      </div>
+      <div class="opts">
+        <label for="lp">Left wheel motor port</label><select id="lp"></select>
+        <label for="rp">Right wheel motor port</label><select id="rp"></select>
+        <label for="sound">Beep sounds</label><input type="checkbox" id="sound">
+        <label for="forceReplay">Compute first, then replay (no live buttons)</label><input type="checkbox" id="forceReplay">
+      </div>
+      <p class="note">Physics: PI-controlled motors with a torque limit, gravity on the ramp, rolling and gearbox friction, floor vibration on the IMU. Accuracy here is optimistic compared to the real robot.</p>
+    </section>
+  </aside>
+</div>
+
+<div class="editor" id="editor">
+  <div class="eh"><b id="edName"></b><span class="status" id="edNote"></span><button id="edSave" class="primary">Apply</button><button id="edClose">Close</button></div>
+  <textarea id="edText" spellcheck="false"></textarea>
+</div>
+
+<script type="application/json" id="shim">{"umath.py": "from math import *\n", "ustruct.py": "from struct import *\n", "simcore.py": "\"\"\"simcore -- side-view (1-D) physics + hub state for the Lab 4 terrain simulator.\n\nThe robot drives along a course:  flat1 | ramp up | top | ramp down | flat2 | WALL\nIt can also be lifted onto a block (wheels free -> SLIP) or held by hand\n(BLOCKED). Motors use a PI speed controller with torque saturation, so\nmotor.load() and motor.speed() respond to gravity, friction and blocking the\nway a real SPIKE motor roughly does. The IMU sees gravity + body acceleration\n+ floor vibration.\n\"\"\"\nimport math\nimport random\nimport json\nimport sys\nimport time\n\nG = 9.81\nDEG = math.pi / 180.0\n\nDEFAULTS = dict(\n    ramp_deg=12.0, ramp_len=800.0, top_len=500.0, flat1=1200.0, flat2=1200.0,\n    mass=0.65, wheel_r=30.0, wheelbase=120.0, axle=115.0, front=90.0,\n    noise=1.0, battery=1.0, variation=0.5, left_port=\"A\", right_port=\"B\",\n    speed=1.0, max_sim_s=1800.0, seed=None, scene=\"level\",\n)\n\nLABELS = [\"LEVEL\", \"UPHILL\", \"DOWNHILL\", \"SLIP\", \"BLOCKED\"]\nCHARS = \"LUDSB\"\nSCENE_FOR = {\"LEVEL\": \"level\", \"UPHILL\": \"uphill\", \"DOWNHILL\": \"downhill\",\n             \"SLIP\": \"block\", \"BLOCKED\": \"wall\"}\n\n# motor model (per motor)\nJ_W = 2.0e-5        # wheel+rotor inertia, kg m^2\nTAU_F = 0.006       # gearbox coulomb friction, N m\nB_V = 2.0e-4        # viscous, N m / (rad/s)\nT_MAX = 0.12        # stall torque at full battery, N m\nW_MAX = 1000 * DEG  # max speed at full battery, rad/s\nKP = 0.006          # N m per rad/s\nKI = 0.05           # N m per rad\nKB = 0.004          # brake damping\nKPP, KDP = 0.08, 0.004\nCRR = 0.03          # rolling resistance coefficient\n\nWORLD = None        # current World (set by run_hub)\n\n\nclass SimStop(SystemExit):\n    \"\"\"Raised inside wait() to end the user's program (stop button / Stop).\"\"\"\n\n\n# ----------------------------------------------------------------------------\n# Bridges: how the world talks to the page (or to nothing, when headless)\n# ----------------------------------------------------------------------------\nclass HeadlessBridge:\n    live = False\n\n    def frame(self, s):\n        pass\n\n    def out(self, text, t_ms):\n        sys.__stdout__.write(text)\n\n    def buttons(self):\n        return \"\"\n\n    def events(self):\n        return \"[]\"\n\n    def sleep(self, ms):\n        pass\n\n    def beep(self, f, d):\n        pass\n\n\n# ----------------------------------------------------------------------------\n# Motor model\n# ----------------------------------------------------------------------------\nclass MotorModel:\n    def __init__(self, port, user_sign, role):\n        self.port = port\n        self.role = role                      # \"L\", \"R\" or None (free motor)\n        phys_fwd = {\"R\": 1, \"L\": -1}.get(role, 1)\n        self.s = user_sign * phys_fwd         # fwd = s * user\n        self.mode = \"coast\"\n        self.target = 0.0                     # user-sense rad/s\n        self.I = 0.0\n        self.hold_angle = 0.0                 # fwd-sense rad\n        self.goal = None                      # fwd-sense rad for run_target/angle\n        self.then = \"hold\"\n        self.dc = 0.0\n        self.tau = 0.0                        # applied, fwd-sense N m\n        self.w = 0.0                          # fwd-sense rad/s\n        self.angle = 0.0                      # fwd-sense rad\n        self.offset = 0.0                     # user-sense deg\n        self.stall_t = 0.0\n        self.free_w = 0.0                     # for free motors\n\n    def set_run(self, user_rad_s):\n        if self.mode not in (\"run\", \"target\"):\n            self.I = self.tau                 # bumpless start\n        self.mode = \"run\"\n        self.target = user_rad_s\n        self.goal = None\n\n    def control(self, dt, tmax, wmax):\n        w = self.w\n        if self.mode in (\"run\", \"target\"):\n            if self.mode == \"target\" and self.goal is not None:\n                rem = self.goal - self.angle\n                sp = abs(self.target)\n                # slow down near the goal\n                v = math.copysign(min(sp, max(0.6, abs(rem) * 6.0)), rem)\n                tgt = v\n                if abs(rem) \u003c 1.5 * DEG:\n                    self.goal_done()\n                    return self.control(dt, tmax, wmax)\n            else:\n                tgt = self.s * self.target\n            tgt = max(-wmax, min(wmax, tgt))\n            err = tgt - w\n            u = KP * err + self.I\n            if abs(u) \u003c tmax or u * err \u003c 0:\n                self.I += KI * err * dt\n                self.I = max(-tmax, min(tmax, self.I))\n            tau = KP * err + self.I\n        elif self.mode == \"hold\":\n            tau = KPP * (self.hold_angle - self.angle) - KDP * w\n        elif self.mode == \"brake\":\n            tau = -KB * w\n        elif self.mode == \"dc\":\n            tau = tmax * (self.dc / 100.0) - tmax * w / max(wmax, 1e-6) * abs(self.dc / 100.0)\n        else:\n            tau = 0.0\n        self.tau = max(-tmax, min(tmax, tau))\n        # stall detector\n        if abs(self.tau) > 0.85 * tmax and abs(w) \u003c 20 * DEG and self.mode in (\"run\", \"target\", \"dc\"):\n            self.stall_t += dt\n        else:\n            self.stall_t = 0.0\n        return self.tau\n\n    def goal_done(self):\n        then = self.then\n        self.goal = None\n        if then == \"hold\":\n            self.mode = \"hold\"\n            self.hold_angle = self.angle\n        elif then == \"brake\":\n            self.mode = \"brake\"\n        else:\n            self.mode = \"coast\"\n\n    def running(self):\n        return self.mode in (\"run\", \"target\") and (abs(self.target) > 1e-6)\n\n\n# ----------------------------------------------------------------------------\n# World\n# ----------------------------------------------------------------------------\nclass World:\n    def __init__(self, cfg=None, bridge=None):\n        c = dict(DEFAULTS)\n        if cfg:\n            c.update({k: v for k, v in cfg.items() if v is not None})\n        self.cfg = c\n        self.bridge = bridge or HeadlessBridge()\n        seed = c.get(\"seed\")\n        self.rng = random.Random(seed)\n        self.t = 0.0\n        self.motors = {}                      # port -> MotorModel\n        self.stop_requested = False\n        self.stop_button = {\"CENTER\"}\n        self.pressed_js = set()\n        self.ap_pressed = {}                  # name -> release time\n        self.display = [\"char\", \" \"]\n        self.light = [\"GREEN\", 120, 100, 100]\n        self.autopilot = None\n        self.next_frame = 0.0\n        self.next_ap = 0.0\n        self.next_poll = 0.0\n        self.last_run_t = -10.0\n        self.speed = float(c.get(\"speed\") or 1.0)\n        self.anchor_real = time.time()\n        self.anchor_sim = 0.0\n        self.last_yield = time.time()\n        self.beeps = 0\n        self.k_fric = 1.0\n        self.k_vib = 1.0\n        self.ramp_deg0 = c[\"ramp_deg\"]\n        self.build_course()\n        self.x = 0.0\n        self.wc = 0.0                         # common wheel speed, rad/s\n        self.wd = 0.0                         # differential, rad/s\n        self.heading = 0.0\n        self.lifted = False\n        self.held = False\n        self.pitch = 0.0\n        self.pitch_rate = 0.0\n        self.a_body = 0.0\n        self.wheel_angle = 0.0\n        self.contact_wall = False\n        self.scene = c.get(\"scene\") or \"level\"\n        self.place(self.scene, jitter=False)\n\n    # ---- course ------------------------------------------------------------\n    def build_course(self):\n        c = self.cfg\n        a = c[\"ramp_deg\"] * DEG\n        L, T = c[\"ramp_len\"], c[\"top_len\"]\n        f1, f2 = c[\"flat1\"], c[\"flat2\"]\n        hx = L * math.cos(a)\n        hh = L * math.sin(a)\n        self.segs = []                        # (x0, x1, h0, slope)\n        x = 0.0\n        self.segs.append((x, x + f1, 0.0, 0.0)); x += f1\n        self.ramp_up = (x, x + hx)\n        self.segs.append((x, x + hx, 0.0, hh / hx)); x += hx\n        self.segs.append((x, x + T, hh, 0.0)); x += T\n        self.ramp_dn = (x, x + hx)\n        self.segs.append((x, x + hx, hh, -hh / hx)); x += hx\n        self.segs.append((x, x + f2, 0.0, 0.0)); x += f2\n        self.x_wall = x\n        self.top_h = hh\n\n    def h(self, x):\n        for x0, x1, h0, sl in self.segs:\n            if x \u003c= x1:\n                return h0 + sl * (max(x, x0) - x0)\n        return 0.0\n\n    def geom_pitch(self, x):\n        wb = self.cfg[\"wheelbase\"]\n        return math.atan2(self.h(x + wb / 2) - self.h(x - wb / 2), wb)\n\n    def place(self, scene, jitter=True):\n        c = self.cfg\n        j = (lambda a, b: self.rng.uniform(a, b)) if jitter else (lambda a, b: 0.0)\n        var = max(0.0, min(1.0, float(c.get(\"variation\", 0.5)))) if jitter else 0.0\n        # trial-to-trial variation: floor texture, gearbox friction, ramp angle\n        self.k_fric = 1.0 + var * self.rng.uniform(-0.35, 0.35) if var else 1.0\n        self.k_vib = 1.0 + var * self.rng.uniform(-0.45, 0.45) if var else 1.0\n        c[\"ramp_deg\"] = self.ramp_deg0 * (1.0 + var * self.rng.uniform(-0.25, 0.25)) if var else self.ramp_deg0\n        self.build_course()\n        wb2 = c[\"wheelbase\"] / 2\n        self.lifted = False\n        self.held = False\n        if scene == \"level\":\n            self.x = 200 + j(-60, 120)\n        elif scene == \"uphill\":\n            self.x = self.ramp_up[0] - wb2 + j(-40, 0)\n        elif scene == \"downhill\":\n            self.x = self.ramp_dn[0] - wb2 + j(-40, 0)\n        elif scene == \"block\":\n            self.x = 400 + j(-80, 80)\n            self.lifted = True\n        elif scene == \"wall\":\n            self.x = self.x_wall - c[\"front\"]\n        elif scene == \"hand\":\n            self.x = 400 + j(-80, 80)\n            self.held = True\n        else:                                  # course\n            scene = \"course\"\n            self.x = 200\n        self.scene = scene\n        self.wc = self.wd = 0.0\n        self.pitch = 0.0 if self.lifted else self.geom_pitch(self.x)\n        self.pitch_rate = 0.0\n        for m in self.motors.values():\n            m.I = 0.0\n            m.w = 0.0\n\n    # ---- truth ---------------------------------------------------------------\n    def drive_motors(self):\n        return [m for m in self.motors.values() if m.role]\n\n    def commanded_forward(self):\n        return any(m.mode in (\"run\", \"target\", \"dc\") and m.s * (m.target if m.mode != \"dc\" else m.dc) > 0\n                   for m in self.drive_motors())\n\n    def truth(self):\n        if self.held:\n            return \"BLOCKED\"\n        if self.contact_wall and self.commanded_forward():\n            return \"BLOCKED\"\n        if self.lifted:\n            return \"SLIP\"\n        p = self.pitch / DEG\n        if p > 3:\n            return \"UPHILL\"\n        if p \u003c -3:\n            return \"DOWNHILL\"\n        return \"LEVEL\"\n\n    # ---- physics -------------------------------------------------------------\n    def step(self, dt):\n        c = self.cfg\n        bat = max(0.5, min(1.0, c[\"battery\"]))\n        tmax, wmax = T_MAX * (0.55 + 0.45 * bat), W_MAX * bat\n        r = c[\"wheel_r\"] / 1000.0\n        m = c[\"mass\"]\n        L = R = None\n        for mm in self.motors.values():\n            if mm.role == \"L\":\n                L = mm\n            elif mm.role == \"R\":\n                R = mm\n        wL = self.wc - self.wd\n        wR = self.wc + self.wd\n        if L:\n            L.w = wL\n        if R:\n            R.w = wR\n        tL = L.control(dt, tmax, wmax) if L else 0.0\n        tR = R.control(dt, tmax, wmax) if R else 0.0\n        # free motors (not wheels)\n        for mm in self.motors.values():\n            if not mm.role:\n                mm.w = mm.free_w\n                tau = mm.control(dt, tmax, wmax)\n                fr = TAU_F * math.tanh(mm.w / 0.5) + B_V * mm.w\n                mm.free_w += (tau - fr) / J_W * dt\n                mm.angle += mm.free_w * dt\n\n        th = self.pitch\n        # wheel friction for both motors (absent motors still have gearbox friction)\n        tf = TAU_F * self.k_fric\n        fric_c = 2 * tf * math.tanh(self.wc / 0.5) + 2 * B_V * self.wc\n        if self.held:\n            self.wc = 0.0\n            self.wd = 0.0\n            self.a_body = 0.0\n        elif self.lifted:\n            Jc = 2 * J_W\n            ac = (tL + tR - fric_c) / Jc\n            self.wc += ac * dt\n            self.a_body = 0.0\n        else:\n            Jc = m * r * r + 2 * J_W\n            ext = r * m * G * math.sin(th) + r * CRR * self.k_fric * m * G * math.cos(th) * math.tanh(self.wc / 0.3)\n            ac = (tL + tR - ext - fric_c) / Jc\n            wc_new = self.wc + ac * dt\n            front_x = self.x + c[\"front\"]\n            self.contact_wall = front_x >= self.x_wall - 0.5\n            if self.contact_wall and wc_new > 0:\n                wc_new = 0.0\n                ac = 0.0\n            self.a_body = r * ac                       # m/s^2\n            self.wc = wc_new\n            self.x += r * self.wc * dt * 1000.0\n            if self.x \u003c 60:\n                self.x = 60\n                self.wc = max(0.0, self.wc)\n        if self.lifted or self.held:\n            self.contact_wall = (self.x + c[\"front\"]) >= self.x_wall - 0.5\n        # differential (turning in place)\n        if not self.held:\n            Jd = 2 * J_W if self.lifted else 4e-4\n            scrub = (2 * TAU_F if self.lifted else 0.03) * math.tanh(self.wd / 0.3) + 2 * B_V * self.wd\n            self.wd += ((tR - tL) / 2 - scrub) / Jd * dt\n        ax = c[\"axle\"] / 1000.0\n        self.heading += (r * (2 * self.wd) / ax) * dt / DEG\n        # wheel angles\n        wL = self.wc - self.wd\n        wR = self.wc + self.wd\n        if L:\n            L.w = wL\n            L.angle += wL * dt\n        if R:\n            R.w = wR\n            R.angle += wR * dt\n        self.wheel_angle += self.wc * dt\n        # pitch\n        newp = 0.0 if self.lifted else self.geom_pitch(self.x)\n        self.pitch_rate = (newp - self.pitch) / dt\n        self.pitch = newp\n        self.t += dt\n\n    # ---- time / pacing -----------------------------------------------------\n    def advance(self, ms):\n        if self.stop_requested:\n            raise SimStop()\n        end = self.t + max(0.0, ms) / 1000.0\n        while self.t \u003c end - 1e-9:\n            dt = min(0.002, end - self.t)\n            self.step(dt)\n            if any(m.running() for m in self.drive_motors()):\n                self.last_run_t = self.t\n            if self.t >= self.next_poll:\n                self.next_poll = self.t + 0.02\n                self.poll()\n            if self.autopilot and self.t >= self.next_ap:\n                self.next_ap = self.t + 0.02\n                self.autopilot.tick()\n            if self.t >= self.next_frame:\n                self.next_frame = self.t + 0.04\n                self.publish()\n            if self.stop_requested:\n                raise SimStop()\n            if self.t > self.cfg[\"max_sim_s\"]:\n                self.out(\"\\n# simulator: max simulated time reached ({:.0f} s), stopping\\n\".format(self.cfg[\"max_sim_s\"]))\n                raise SimStop()\n        self.pace()\n\n    def pace(self):\n        if not self.bridge.live:\n            return\n        now = time.time()\n        if self.speed \u003c= 0:                    # max speed: just yield sometimes\n            if now - self.last_yield > 0.08:\n                self.bridge.sleep(0)\n                self.last_yield = time.time()\n            return\n        ahead = (self.t - self.anchor_sim) / self.speed - (now - self.anchor_real)\n        if ahead > 0.012:\n            self.bridge.sleep(int(ahead * 1000))\n            self.last_yield = time.time()\n        elif ahead \u003c -0.25:                    # fell behind: re-anchor\n            self.anchor_real = now\n            self.anchor_sim = self.t\n        if time.time() - self.last_yield > 0.08:\n            self.bridge.sleep(0)\n            self.last_yield = time.time()\n\n    def poll(self):\n        if not self.bridge.live:\n            return\n        b = self.bridge.buttons()\n        self.pressed_js = set(x for x in b.split(\",\") if x)\n        ev = self.bridge.events()\n        if ev and ev != \"[]\":\n            for e in json.loads(ev):\n                self.handle_event(e)\n        if self.pressed() & self.stop_button:\n            self.stop_requested = True\n\n    def handle_event(self, e):\n        k = e.get(\"type\")\n        if k == \"stop\":\n            self.stop_requested = True\n        elif k == \"scene\":\n            self.place(e.get(\"scene\", \"level\"), jitter=False)\n        elif k == \"lift\":\n            self.lifted = bool(e.get(\"on\"))\n            if self.lifted:\n                self.held = False\n        elif k == \"hold\":\n            self.held = bool(e.get(\"on\"))\n            if self.held:\n                self.lifted = False\n        elif k == \"speed\":\n            self.speed = float(e.get(\"v\", 1))\n            self.anchor_real = time.time()\n            self.anchor_sim = self.t\n        elif k == \"cfg\":\n            for kk in (\"noise\", \"battery\", \"variation\"):\n                if kk in e:\n                    self.cfg[kk] = float(e[kk])\n\n    def pressed(self):\n        s = set(self.pressed_js)\n        for n, until in list(self.ap_pressed.items()):\n            if self.t \u003c until:\n                s.add(n)\n            else:\n                del self.ap_pressed[n]\n        return s\n\n    # ---- sensor models -----------------------------------------------------\n    def n(self, sd):\n        return self.rng.gauss(0.0, sd * self.cfg[\"noise\"])\n\n    def vib(self):\n        \"\"\"(accel std mm/s^2, gyro std deg/s) from the current physical state.\"\"\"\n        a, g = self._vib()\n        return a * self.k_vib, g * self.k_vib\n\n    def _vib(self):\n        r = self.cfg[\"wheel_r\"]\n        v = abs(self.wc) * r                   # mm/s along ground\n        if self.held:\n            buzz = max((abs(m.tau) for m in self.drive_motors()), default=0) / T_MAX\n            return 8 + 10 * buzz, 0.25 + 0.4 * buzz\n        if self.lifted:\n            w = abs(self.wc) / DEG\n            return 5 + 0.012 * w, 0.2 + 0.0015 * w\n        if self.contact_wall and self.commanded_forward():\n            buzz = max((abs(m.tau) for m in self.drive_motors()), default=0) / T_MAX\n            return 9 + 12 * buzz, 0.3 + 0.5 * buzz\n        if v > 3:\n            return 18 + 0.32 * v, 0.6 + 0.012 * v\n        return 5, 0.2\n\n    def accel(self):\n        sa, _ = self.vib()\n        p = self.pitch\n        ax = (G * math.sin(p) + self.a_body) * 1000 + self.n(sa)\n        ay = self.n(sa * 0.6)\n        az = G * math.cos(p) * 1000 + self.n(sa)\n        return (ax, ay, az)\n\n    def gyro(self):\n        _, sg = self.vib()\n        yaw = (self.cfg[\"wheel_r\"] / 1000.0) * 2 * self.wd / (self.cfg[\"axle\"] / 1000.0) / DEG\n        return (self.n(sg), self.pitch_rate / DEG + self.n(sg), yaw + self.n(sg))\n\n    def tilt(self):\n        sa, _ = self.vib()\n        return (self.pitch / DEG + self.n(0.15 + sa / 400.0), self.n(0.15 + sa / 600.0))\n\n    # ---- output to the page --------------------------------------------------\n    def out(self, text):\n        self.bridge.out(text, int(self.t * 1000))\n\n    def publish(self):\n        L = R = None\n        for mm in self.motors.values():\n            if mm.role == \"L\":\n                L = mm\n            elif mm.role == \"R\":\n                R = mm\n        spd = (self.wc / DEG)\n        load = sum(m.tau for m in (L, R) if m) / max(1, len([m for m in (L, R) if m])) * 1000\n        f = {\n            \"t\": round(self.t, 3), \"x\": round(self.x, 1), \"y\": round(self.h(self.x), 1),\n            \"p\": round(self.pitch / DEG, 2), \"wa\": round(self.wheel_angle / DEG, 1),\n            \"lift\": self.lifted, \"held\": self.held, \"wall\": self.contact_wall,\n            \"d\": self.display, \"lt\": self.light, \"truth\": self.truth(),\n            \"spd\": round(spd, 1), \"load\": round(load, 1), \"ax\": round((G * math.sin(self.pitch) + self.a_body) * 1000),\n            \"run\": any(m.running() for m in self.drive_motors()), \"scene\": self.scene,\n            \"ap\": self.autopilot.status if self.autopilot else \"\",\n            \"btn\": sorted(self.pressed()),\n            \"segs\": [[round(a, 1), round(b, 1), round(h, 1), round(sl, 5)] for a, b, h, sl in self.segs],\n            \"xw\": round(self.x_wall, 1),\n        }\n        self.bridge.frame(json.dumps(f))\n\n\n# ----------------------------------------------------------------------------\n# Autopilot: presses the hub buttons and sets up the scene, like a lab partner\n# ----------------------------------------------------------------------------\nclass Autopilot:\n    \"\"\"kind='trials': for collect.py and classify.py test mode.\n         For each label in plan: wait until the program is idle at the label menu,\n         place the robot in the matching scene, press RIGHT until the display shows\n         the label, press CENTER, wait for the trial to finish.\n       kind='course': for classify.py live mode: drive the full course, then\n         lift onto a block, then hold by hand.\n    \"\"\"\n\n    def __init__(self, world, spec):\n        self.w = world\n        self.kind = spec.get(\"kind\", \"trials\")\n        plan = list(spec.get(\"plan\", []))\n        if spec.get(\"shuffle\", True):\n            world.rng.shuffle(plan)\n        self.plan = plan\n        self.total = len(plan)\n        self.done_n = 0\n        self.state = \"idle\"\n        self.t_next = 0.0\n        self.desired = None\n        self.blocked_alt = 0\n        self.status = \"autopilot ready\"\n        self.idle_need = float(spec.get(\"idle_s\", 1.6))\n        self.t_state = 0.0\n\n    def press(self, name, dur=0.12):\n        self.w.ap_pressed[name] = self.w.t + dur\n\n    def display_char(self):\n        d = self.w.display\n        return d[1] if d and d[0] == \"char\" else None\n\n    def idle_for(self):\n        return self.w.t - self.w.last_run_t\n\n    CALIB = [(\"level\", 4.0), (\"uphill\", 4.0), (\"downhill\", 4.0), (\"block\", 4.0), (\"hand\", 4.0), (\"wall\", 4.0)]\n\n    def tick(self):\n        if self.kind == \"course\":\n            return self.tick_course()\n        if self.kind == \"calib\":\n            return self.tick_calib()\n        w = self.w\n        t = w.t\n        if self.state == \"idle\":\n            ch = self.display_char()\n            if self.idle_for() >= self.idle_need and ch in CHARS and not w.ap_pressed:\n                if not self.plan:\n                    self.state = \"finish\"\n                    self.t_next = t + 1.0\n                    self.status = \"autopilot: all {} trials done\".format(self.total)\n                    return\n                self.desired = self.plan.pop(0)\n                scene = SCENE_FOR[self.desired]\n                if self.desired == \"BLOCKED\":\n                    scene = \"wall\" if self.blocked_alt % 2 == 0 else \"hand\"\n                    self.blocked_alt += 1\n                w.place(scene, jitter=True)\n                self.state = \"nav\"\n                self.t_next = t + 0.3\n                self.status = \"autopilot: trial {}/{} {} ({})\".format(self.done_n + 1, self.total, self.desired, scene)\n        elif self.state == \"nav\":\n            if t >= self.t_next and not w.ap_pressed:\n                ch = self.display_char()\n                want = CHARS[LABELS.index(self.desired)]\n                if ch == want:\n                    self.press(\"CENTER\")\n                    self.state = \"await_start\"\n                    self.t_state = t\n                else:\n                    self.press(\"RIGHT\")\n                self.t_next = t + 0.3\n        elif self.state == \"await_start\":\n            if any(m.running() for m in w.drive_motors()):\n                self.state = \"await_stop\"\n            elif t - self.t_state > 6.0:\n                self.state = \"idle\"\n        elif self.state == \"await_stop\":\n            if not any(m.running() for m in w.drive_motors()):\n                self.done_n += 1\n                self.state = \"idle\"\n                w.last_run_t = t\n        elif self.state == \"finish\":\n            if t >= self.t_next:\n                w.stop_requested = True\n\n    def tick_calib(self):\n        w = self.w\n        t = w.t\n        if self.state == \"idle\":\n            if t > 1.0:\n                w.place(self.CALIB[0][0], jitter=False)\n                self.press(\"CENTER\")\n                self.idx = 0\n                self.state = \"show\"\n                self.t_state = t\n                self.status = \"autopilot calibrate: \" + self.CALIB[0][0]\n        elif self.state == \"show\":\n            if t - self.t_state > self.CALIB[self.idx][1]:\n                self.idx += 1\n                if self.idx >= len(self.CALIB):\n                    self.press(\"CENTER\")\n                    self.state = \"finish\"\n                    self.t_next = t + 1.5\n                    self.status = \"autopilot calibrate: done\"\n                else:\n                    w.place(self.CALIB[self.idx][0], jitter=False)\n                    self.t_state = t\n                    self.status = \"autopilot calibrate: \" + self.CALIB[self.idx][0]\n        elif self.state == \"finish\" and t >= self.t_next:\n            w.stop_requested = True\n\n    def tick_course(self):\n        w = self.w\n        t = w.t\n        s = self.state\n        if s == \"idle\":\n            if self.idle_for() >= 0.8 and t > 0.8 and not w.ap_pressed:\n                w.place(\"course\", jitter=False)\n                self.press(\"CENTER\")\n                self.state = \"drive\"\n                self.t_state = t\n                self.status = \"autopilot demo: driving the course\"\n        elif s == \"drive\":\n            if w.contact_wall:\n                self.state = \"wall\"\n                self.t_state = t\n                self.status = \"autopilot demo: blocked by the wall\"\n            elif t - self.t_state > 60:\n                self.state = \"finish\"\n                self.t_next = t\n        elif s == \"wall\" and t - self.t_state > 4.0:\n            w.place(\"block\", jitter=False)\n            self.state = \"lift\"\n            self.t_state = t\n            self.status = \"autopilot demo: lifted onto a block\"\n        elif s == \"lift\" and t - self.t_state > 4.0:\n            w.lifted = False\n            self.state = \"level2\"\n            self.t_state = t\n            self.status = \"autopilot demo: back on the floor\"\n        elif s == \"level2\" and t - self.t_state > 3.0:\n            w.held = True\n            self.state = \"hand\"\n            self.t_state = t\n            self.status = \"autopilot demo: held by hand\"\n        elif s == \"hand\" and t - self.t_state > 4.0:\n            w.held = False\n            self.state = \"finish\"\n            self.t_next = t + 2.0\n            self.status = \"autopilot demo: done\"\n        elif s == \"finish\" and t >= self.t_next:\n            w.stop_requested = True\n\n\n# ----------------------------------------------------------------------------\n# Runner\n# ----------------------------------------------------------------------------\nclass OutWriter:\n    def __init__(self, world, capture):\n        self.w = world\n        self.buf = \"\"\n        self.capture = capture\n\n    def write(self, s):\n        self.buf += s\n        if \"\\n\" in self.buf:\n            lines, self.buf = self.buf.rsplit(\"\\n\", 1)\n            text = lines + \"\\n\"\n            self.w.out(text)\n            self.capture.append(text)\n        return len(s)\n\n    def flush(self):\n        if self.buf:\n            self.w.out(self.buf)\n            self.capture.append(self.buf)\n            self.buf = \"\"\n\n\nSHIM_MODULES = (\"pybricks\", \"umath\", \"urandom\", \"micropython\", \"ustruct\", \"utime\", \"uerrno\")\n\n\ndef clear_user_modules(workdir):\n    for name in list(sys.modules):\n        mod = sys.modules[name]\n        f = getattr(mod, \"__file__\", None) or \"\"\n        if name.split(\".\")[0] in SHIM_MODULES or (f and f.startswith(workdir)):\n            del sys.modules[name]\n\n\ndef run_hub(path, workdir, cfg=None, autopilot=None, bridge=None, patches=None, capture_path=None):\n    \"\"\"Run a hub script (collect.py, classify.py, ...) inside the simulated world.\"\"\"\n    global WORLD\n    import os\n    import re\n    import traceback\n    clear_user_modules(workdir)\n    world = World(cfg or {}, bridge)\n    WORLD = world\n    if autopilot:\n        world.autopilot = Autopilot(world, autopilot)\n    script_dir = os.path.dirname(path)\n    for d in (script_dir, workdir):\n        if d in sys.path:\n            sys.path.remove(d)\n    sys.path.insert(0, workdir)\n    sys.path.insert(0, script_dir)\n    src = open(path).read()\n    for pat, rep in (patches or []):\n        src = re.sub(pat, rep, src, flags=re.M)\n    captured = []\n    old_out = sys.stdout\n    sys.stdout = OutWriter(world, captured)\n    status = \"finished\"\n    try:\n        code = compile(src, path, \"exec\")\n        g = {\"__name__\": \"__main__\", \"__file__\": path}\n        exec(code, g)\n    except SimStop:\n        status = \"stopped\"\n    except BaseException as e:            # noqa -- show the user's error like the hub would\n        if isinstance(e, KeyboardInterrupt):\n            raise\n        sys.stdout.flush()\n        tb = traceback.format_exc()\n        # hide simulator frames\n        lines = [l for l in tb.splitlines() if \"simcore.py\" not in l and \"/sim/pybricks\" not in l]\n        world.out(\"\\n\".join(lines) + \"\\n\")\n        captured.append(\"\\n\".join(lines) + \"\\n\")\n        status = \"error\"\n    finally:\n        try:\n            sys.stdout.flush()\n        except Exception:\n            pass\n        sys.stdout = old_out\n        world.publish()\n    if capture_path:\n        os.makedirs(os.path.dirname(capture_path), exist_ok=True)\n        with open(capture_path, \"w\") as fh:\n            fh.write(\"\".join(captured))\n    return json.dumps({\"status\": status, \"sim_s\": round(world.t, 2)})\n", "micropython.py": "def const(x):\n    return x\ndef mem_info(*a):\n    pass\n", "urandom.py": "from random import random, randint, uniform, choice, seed, getrandbits, randrange\n", "simrun.py": "\"\"\"simrun -- glue between the browser page (JS) and simcore, inside Pyodide.\"\"\"\nimport glob\nimport json\nimport os\nimport sys\nimport traceback\n\nimport simcore\n\nWORK = \"/work\"\n\n\nclass PageBridge(simcore.HeadlessBridge):\n    \"\"\"Everything crossing to JS is a string (avoids number-conversion bugs).\"\"\"\n\n    def __init__(self, live):\n        import js\n        self.js = js.simBridge\n        self.live = live\n        if live:\n            from pyodide.ffi import run_sync\n            self._run_sync = run_sync\n\n    def frame(self, s):\n        self.js.frame(s)\n\n    def out(self, text, t_ms):\n        self.js.out(text, str(t_ms))\n\n    def buttons(self):\n        return str(self.js.buttons())\n\n    def events(self):\n        return str(self.js.events())\n\n    def sleep(self, ms):\n        if self.live:\n            self._run_sync(self.js.sleep(str(int(ms))))\n\n    def beep(self, f, d):\n        self.js.beep(str(f), str(d))\n\n\ndef can_live():\n    try:\n        from pyodide.ffi import can_run_sync\n        return bool(can_run_sync())\n    except Exception:\n        return False\n\n\ndef hub(path, cfg, ap, patches, capture, live):\n    \"\"\"Run a hub script. All arguments are strings from JS.\"\"\"\n    os.chdir(WORK)\n    bridge = PageBridge(live == \"1\")\n    a = json.loads(ap) if ap else None\n    p = [tuple(x) for x in json.loads(patches)] if patches else None\n    return simcore.run_hub(path, WORK, json.loads(cfg), a, bridge, p, capture or None)\n\n\nclass _JSOut:\n    def __init__(self):\n        import js\n        self.js = js.simBridge\n        self.buf = \"\"\n\n    def write(self, s):\n        self.buf += s\n        if \"\\n\" in self.buf:\n            lines, self.buf = self.buf.rsplit(\"\\n\", 1)\n            self.js.out(lines + \"\\n\", \"-1\")\n        return len(s)\n\n    def flush(self):\n        if self.buf:\n            self.js.out(self.buf, \"-1\")\n            self.buf = \"\"\n\n\ndef offline(path, args_json, expand):\n    \"\"\"Run a Mac-side script (train.py / evaluate.py) with numpy, like `python3 path args`.\"\"\"\n    os.chdir(WORK)\n    args = json.loads(args_json) if args_json else []\n    if expand == \"1\":\n        out = []\n        for a in args:\n            if any(ch in a for ch in \"*?[\"):\n                m = sorted(glob.glob(a))\n                out.extend(m if m else [a])\n            else:\n                out.append(a)\n        args = out\n    simcore.clear_user_modules(WORK)\n    d = os.path.dirname(path)\n    for x in (d, WORK):\n        if x in sys.path:\n            sys.path.remove(x)\n    sys.path.insert(0, d)\n    old_argv, old_out, old_err = sys.argv, sys.stdout, sys.stderr\n    sys.argv = [path] + args\n    sys.stdout = sys.stderr = _JSOut()\n    status = \"finished\"\n    try:\n        src = open(path).read()\n        exec(compile(src, path, \"exec\"), {\"__name__\": \"__main__\", \"__file__\": path})\n    except SystemExit as e:\n        if e.code not in (None, 0):\n            print(e.code if isinstance(e.code, str) else \"exit code {}\".format(e.code))\n            status = \"error\"\n    except BaseException:\n        traceback.print_exc()\n        status = \"error\"\n    finally:\n        sys.stdout.flush()\n        sys.argv, sys.stdout, sys.stderr = old_argv, old_out, old_err\n    return json.dumps({\"status\": status})\n\n\ndef list_files():\n    \"\"\"All text files under /work -> JSON {relpath: text} (for syncing back).\"\"\"\n    res = {}\n    for root, dirs, files in os.walk(WORK):\n        dirs[:] = [d for d in dirs if d not in (\"__pycache__\", \".git\")]\n        for f in files:\n            if f.endswith((\".py\", \".txt\", \".csv\", \".md\", \".json\", \".log\")):\n                p = os.path.join(root, f)\n                try:\n                    with open(p, encoding=\"utf-8\") as fh:\n                        res[os.path.relpath(p, WORK)] = fh.read()\n                except (UnicodeDecodeError, OSError):\n                    pass\n    return json.dumps(res)\n\n\ndef write_files(files_json):\n    \"\"\"Replace /work with the given {relpath: text}.\"\"\"\n    import shutil\n    os.chdir(\"/\")\n    if os.path.isdir(WORK):\n        shutil.rmtree(WORK)\n    os.makedirs(WORK)\n    os.chdir(WORK)\n    for rel, text in json.loads(files_json).items():\n        p = os.path.join(WORK, rel)\n        os.makedirs(os.path.dirname(p), exist_ok=True)\n        with open(p, \"w\", encoding=\"utf-8\") as fh:\n            fh.write(text)\n    return \"ok\"\n", "utime.py": "from time import *\ndef ticks_ms(): \n    import simcore; return int(simcore.WORLD.t*1000)\ndef ticks_diff(a,b): return a-b\ndef sleep_ms(ms):\n    import simcore; simcore.WORLD.advance(ms)\n", "pybricks/pupdevices.py": "\"\"\"Simulated pybricks.pupdevices -- Motor + simple stand-ins for other sensors.\"\"\"\nimport math\nimport simcore\nfrom pybricks.parameters import Direction, Stop, Color\n\nDEG = math.pi / 180\n\n\ndef _W():\n    return simcore.WORLD\n\n\nclass _Control:\n    def limits(self, speed=None, acceleration=None, torque=None):\n        return (1000, 2000, 200)\n\n    def pid(self, *a, **k):\n        return (40000, 1200, 1000, 8, 15, 0, 3)\n\n    def target_tolerances(self, speed=None, position=None):\n        return (50, 10)\n\n    def stall_tolerances(self, speed=None, time=None):\n        return (20, 200)\n\n    def scale(self):\n        return 1\n\n    def done(self):\n        return True\n\n    def load(self):\n        return 0\n\n\nclass Motor:\n    def __init__(self, port, positive_direction=Direction.CLOCKWISE, gears=None,\n                 reset_angle=True, profile=None):\n        w = _W()\n        pname = port.name\n        if pname in w.motors:\n            raise OSError(16, \"EBUSY: port {} already in use\".format(pname))\n        role = \"L\" if pname == w.cfg[\"left_port\"] else (\"R\" if pname == w.cfg[\"right_port\"] else None)\n        sign = 1 if positive_direction == Direction.CLOCKWISE else -1\n        self._m = simcore.MotorModel(pname, sign, role)\n        w.motors[pname] = self._m\n        self.control = _Control()\n\n    # --- measurements (user sense) ---\n    def angle(self):\n        m = self._m\n        return int(round(m.s * m.angle / DEG + m.offset))\n\n    def reset_angle(self, angle=None):\n        m = self._m\n        cur = m.s * m.angle / DEG\n        m.offset = (0 if angle is None else angle) - cur\n\n    def speed(self, window=100):\n        m = self._m\n        return int(round(m.s * m.w / DEG + _W().n(3.0)))\n\n    def load(self):\n        m = self._m\n        return int(round(m.s * m.tau * 1000 + _W().n(1.2)))\n\n    def stalled(self):\n        return self._m.stall_t > 0.2\n\n    def done(self):\n        return self._m.mode != \"target\"\n\n    # --- actions ---\n    def run(self, speed):\n        self._m.set_run(float(speed) * DEG)\n\n    def stop(self):\n        self._m.mode = \"coast\"\n        self._m.target = 0.0\n\n    def brake(self):\n        self._m.mode = \"brake\"\n        self._m.target = 0.0\n\n    def hold(self):\n        self._m.mode = \"hold\"\n        self._m.hold_angle = self._m.angle\n        self._m.target = 0.0\n\n    def dc(self, duty):\n        self._m.mode = \"dc\"\n        self._m.dc = max(-100.0, min(100.0, float(duty)))\n\n    def _then(self, then):\n        n = getattr(then, \"name\", \"HOLD\")\n        return {\"HOLD\": \"hold\", \"BRAKE\": \"brake\"}.get(n, \"coast\")\n\n    def run_time(self, speed, time, then=Stop.HOLD, wait=True):\n        self.run(speed)\n        if wait:\n            _W().advance(time)\n            {\"hold\": self.hold, \"brake\": self.brake}.get(self._then(then), self.stop)()\n\n    def run_target(self, speed, target_angle, then=Stop.HOLD, wait=True):\n        m = self._m\n        goal_user = float(target_angle) - m.offset          # user deg w/o offset\n        m.goal = m.s * goal_user * DEG\n        m.target = abs(float(speed)) * DEG\n        if m.mode not in (\"run\", \"target\"):\n            m.I = 0.0\n        m.mode = \"target\"\n        m.then = self._then(then)\n        if wait:\n            while m.mode == \"target\":\n                _W().advance(5)\n\n    def run_angle(self, speed, rotation_angle, then=Stop.HOLD, wait=True):\n        sgn = 1 if speed * rotation_angle >= 0 else -1\n        self.run_target(abs(speed), self.angle() + sgn * abs(rotation_angle), then, wait)\n\n    def run_until_stalled(self, speed, then=Stop.COAST, duty_limit=None):\n        self.run(speed)\n        while not self.stalled():\n            _W().advance(5)\n        a = self.angle()\n        {\"hold\": self.hold, \"brake\": self.brake}.get(self._then(then), self.stop)()\n        return a\n\n    def track_target(self, target_angle):\n        self.run_target(500, target_angle, wait=False)\n\n    def close(self):\n        pass\n\n\nDCMotor = Motor\n\n\nclass ColorSensor:\n    def __init__(self, port):\n        self.lights = _Lights()\n\n    def color(self, surface=True):\n        return Color.WHITE\n\n    def reflection(self):\n        return 55\n\n    def ambient(self):\n        return 20\n\n    def hsv(self, surface=True):\n        return Color(0, 0, 80)\n\n    def detectable_colors(self, colors=None):\n        return colors\n\n\nclass _Lights:\n    def on(self, *a):\n        pass\n\n    def off(self):\n        pass\n\n\nclass UltrasonicSensor:\n    \"\"\"Assumed to face FORWARD in this simulator: distance to the wall ahead.\"\"\"\n\n    def __init__(self, port):\n        self.lights = _Lights()\n\n    def distance(self):\n        w = _W()\n        d = w.x_wall - (w.x + w.cfg[\"front\"])\n        if d > 2000 or w.lifted:\n            return 2000\n        return int(max(40, d + w.n(2)))\n\n    def presence(self):\n        return False\n\n\nclass ForceSensor:\n    def __init__(self, port):\n        pass\n\n    def force(self):\n        w = _W()\n        return 4.0 if (w.contact_wall and w.commanded_forward()) else 0.0\n\n    def distance(self):\n        return 0.0 if self.force() > 0 else 8.0\n\n    def pressed(self, force=3):\n        return self.force() >= force\n\n    def touched(self):\n        return self.force() > 0\n\n\nclass ColorDistanceSensor(ColorSensor):\n    def distance(self):\n        return 100\n\n\nclass Light:\n    def __init__(self, port):\n        pass\n\n    def on(self, brightness=100):\n        pass\n\n    def off(self):\n        pass\n", "pybricks/__init__.py": "\"\"\"Simulated Pybricks API for the Lab 4 terrain simulator.\"\"\"\nversion = (\"simulator\", \"3.5.0\", \"sim\")\n", "pybricks/hubs.py": "\"\"\"Simulated pybricks.hubs -- PrimeHub (also InventorHub / EssentialHub / TechnicHub).\"\"\"\nimport math\nimport simcore\nfrom pybricks.parameters import Button, Color, Side, Axis\n\n\ndef _W():\n    return simcore.WORLD\n\n\nclass _IMU:\n    def __init__(self):\n        self._head0 = 0.0\n\n    def ready(self):\n        return _W().t > 0.3\n\n    def stationary(self):\n        w = _W()\n        return abs(w.wc) \u003c 0.05 and abs(w.wd) \u003c 0.05\n\n    def up(self, calibrated=True):\n        return Side.TOP\n\n    def tilt(self, calibrated=True):\n        p, r = _W().tilt()\n        return (int(round(p)), int(round(r)))\n\n    def acceleration(self, axis=None, calibrated=True):\n        a = _W().accel()\n        if axis is None:\n            return a\n        return a[{\"X\": 0, \"Y\": 1, \"Z\": 2}.get(getattr(axis, \"name\", \"X\"), 0)]\n\n    def angular_velocity(self, axis=None, calibrated=True):\n        g = _W().gyro()\n        if axis is None:\n            return g\n        return g[{\"X\": 0, \"Y\": 1, \"Z\": 2}.get(getattr(axis, \"name\", \"X\"), 0)]\n\n    def heading(self, *a):\n        return _W().heading - self._head0\n\n    def reset_heading(self, angle=0):\n        self._head0 = _W().heading - angle\n\n    def rotation(self, axis, calibrated=True):\n        return 0.0\n\n    def orientation(self):\n        return ((1, 0, 0), (0, 1, 0), (0, 0, 1))\n\n    def settings(self, *a, **k):\n        return (2.5, 1500, 360, 360, (1, 1, 1), (1, 1, 1))\n\n\nclass _Display:\n    def char(self, c):\n        _W().display = [\"char\", str(c)[:1]]\n\n    def text(self, text, on=500, off=50):\n        for ch in str(text):\n            _W().display = [\"char\", ch]\n            _W().advance(on)\n            _W().display = [\"char\", \" \"]\n            _W().advance(off)\n\n    def number(self, n):\n        _W().display = [\"text\", str(n)]\n\n    def off(self):\n        _W().display = [\"char\", \" \"]\n\n    def pixel(self, row, col, brightness=100):\n        _W().display = [\"icon\", \"pixels\"]\n\n    def icon(self, icon):\n        _W().display = [\"icon\", str(icon)]\n\n    def animate(self, matrices, interval):\n        _W().display = [\"icon\", \"animation\"]\n\n    def orientation(self, up):\n        pass\n\n\nclass _Light:\n    def on(self, color):\n        if isinstance(color, Color):\n            _W().light = [color.name or \"CUSTOM\", color.h, color.s, color.v]\n        else:\n            _W().light = [\"WHITE\", 0, 0, 100]\n\n    def off(self):\n        _W().light = [\"NONE\", 0, 0, 0]\n\n    def blink(self, color, durations):\n        self.on(color)\n\n    def animate(self, colors, interval):\n        if colors:\n            self.on(colors[0])\n\n\nclass _Speaker:\n    def __init__(self):\n        self._vol = 100\n\n    def beep(self, frequency=500, duration=100):\n        w = _W()\n        w.bridge.beep(int(frequency), int(duration))\n        if duration > 0:\n            w.advance(duration)\n\n    def play_notes(self, notes, tempo=120):\n        total = 0.0\n        for n in notes:\n            n = str(n)\n            dur = 4\n            if \"/\" in n:\n                part = n.split(\"/\")[1].rstrip(\".\")\n                try:\n                    dur = int(part.rstrip(\"_\"))\n                except ValueError:\n                    dur = 4\n            ms = 60000.0 / tempo * 4 / dur\n            if n.split(\"/\")[-1].endswith(\".\"):\n                ms *= 1.5\n            total += ms\n        _W().advance(total)\n\n    def volume(self, volume=None):\n        if volume is None:\n            return self._vol\n        self._vol = volume\n\n\nclass _Buttons:\n    def pressed(self):\n        w = _W()\n        w.poll()\n        return set(getattr(Button, n) for n in w.pressed())\n\n\nclass _System:\n    def set_stop_button(self, button):\n        w = _W()\n        if button is None:\n            w.stop_button = set()\n        elif isinstance(button, (list, tuple, set)):\n            w.stop_button = set(b.name for b in button)\n        else:\n            w.stop_button = {button.name}\n\n    def name(self):\n        return \"Pybricks Sim\"\n\n    def shutdown(self):\n        raise simcore.SimStop()\n\n    def reset_reason(self):\n        return 0\n\n    def storage(self, offset, read=None, write=None):\n        return bytes(read or 0)\n\n    def info(self):\n        return {\"reset_reason\": 0, \"host_connected_ble\": True, \"program_start_type\": 1}\n\n\nclass _Battery:\n    def voltage(self):\n        return int(7200 + 1100 * _W().cfg[\"battery\"])\n\n    def current(self):\n        return int(sum(abs(m.tau) for m in _W().motors.values()) * 4000 + 60)\n\n\nclass _Charger:\n    def connected(self):\n        return False\n\n    def status(self):\n        return 0\n\n    def current(self):\n        return 0\n\n\nclass PrimeHub:\n    def __init__(self, top_side=Side.TOP, front_side=Side.FRONT, broadcast_channel=None, observe_channels=None):\n        self.imu = _IMU()\n        self.display = _Display()\n        self.light = _Light()\n        self.speaker = _Speaker()\n        self.buttons = _Buttons()\n        self.system = _System()\n        self.battery = _Battery()\n        self.charger = _Charger()\n        self.ble = None\n\n\nInventorHub = PrimeHub\nEssentialHub = PrimeHub\nTechnicHub = PrimeHub\nCityHub = PrimeHub\nMoveHub = PrimeHub\n", "pybricks/parameters.py": "\"\"\"Simulated pybricks.parameters\"\"\"\n\n\nclass _Val:\n    __slots__ = (\"group\", \"name\")\n\n    def __init__(self, group, name):\n        self.group = group\n        self.name = name\n\n    def __repr__(self):\n        return \"{}.{}\".format(self.group, self.name)\n\n    __str__ = __repr__\n\n    def __eq__(self, o):\n        return isinstance(o, _Val) and o.group == self.group and o.name == self.name\n\n    def __hash__(self):\n        return hash((self.group, self.name))\n\n\nclass _EnumMeta(type):\n    def __getattr__(cls, name):\n        if name.startswith(\"_\"):\n            raise AttributeError(name)\n        v = _Val(cls.__name__, name)\n        setattr(cls, name, v)\n        return v\n\n\ndef _enum(name, members):\n    cls = _EnumMeta(name, (), {})\n    for m in members:\n        setattr(cls, m, _Val(name, m))\n    return cls\n\n\nPort = _enum(\"Port\", [\"A\", \"B\", \"C\", \"D\", \"E\", \"F\"])\nDirection = _enum(\"Direction\", [\"CLOCKWISE\", \"COUNTERCLOCKWISE\"])\nButton = _enum(\"Button\", [\"LEFT\", \"RIGHT\", \"CENTER\", \"BLUETOOTH\", \"UP\", \"DOWN\",\n                          \"LEFT_UP\", \"LEFT_DOWN\", \"LEFT_PLUS\", \"LEFT_MINUS\",\n                          \"RIGHT_UP\", \"RIGHT_DOWN\", \"RIGHT_PLUS\", \"RIGHT_MINUS\", \"BEACON\"])\nStop = _enum(\"Stop\", [\"COAST\", \"COAST_SMART\", \"BRAKE\", \"HOLD\", \"NONE\"])\nSide = _enum(\"Side\", [\"TOP\", \"BOTTOM\", \"FRONT\", \"BACK\", \"LEFT\", \"RIGHT\"])\nAxis = _enum(\"Axis\", [\"X\", \"Y\", \"Z\"])\nIcon = _enum(\"Icon\", [\"HAPPY\", \"SAD\", \"HEART\", \"UP\", \"DOWN\", \"LEFT\", \"RIGHT\", \"EMPTY\", \"FULL\",\n                      \"SQUARE\", \"CIRCLE\", \"TRIANGLE_UP\", \"ARROW_UP\", \"ARROW_DOWN\", \"PAUSE\", \"TRUE\", \"FALSE\"])\nDirection.CW = Direction.CLOCKWISE\n\n\nclass Color:\n    def __init__(self, h, s=100, v=100, name=None):\n        self.h, self.s, self.v = h, s, v\n        self.name = name\n\n    def __repr__(self):\n        return \"Color.{}\".format(self.name) if self.name else \"Color(h={}, s={}, v={})\".format(self.h, self.s, self.v)\n\n    __str__ = __repr__\n\n    def __eq__(self, o):\n        return isinstance(o, Color) and (self.h, self.s, self.v) == (o.h, o.s, o.v)\n\n    def __hash__(self):\n        return hash((self.h, self.s, self.v))\n\n    def __mul__(self, k):\n        return Color(self.h, self.s, max(0, min(100, int(self.v * k))))\n\n    __rmul__ = __mul__\n\n    def __truediv__(self, k):\n        return self * (1 / k)\n\n    def __rshift__(self, d):\n        return Color((self.h + d) % 360, self.s, self.v)\n\n\nfor _n, _hsv in [(\"RED\", (0, 100, 100)), (\"ORANGE\", (30, 100, 100)), (\"YELLOW\", (60, 100, 100)),\n                 (\"GREEN\", (120, 100, 100)), (\"CYAN\", (180, 100, 100)), (\"BLUE\", (240, 100, 100)),\n                 (\"VIOLET\", (270, 100, 100)), (\"MAGENTA\", (300, 100, 100)), (\"WHITE\", (0, 0, 100)),\n                 (\"GRAY\", (0, 0, 50)), (\"BLACK\", (0, 0, 10)), (\"NONE\", (0, 0, 0)), (\"BROWN\", (30, 100, 40))]:\n    setattr(Color, _n, Color(*_hsv, name=_n))\n", "pybricks/robotics.py": "\"\"\"Simulated pybricks.robotics.DriveBase (1-D: turning spins the wheels in place).\"\"\"\nimport math\nimport simcore\nfrom pybricks.parameters import Stop\n\n\ndef _W():\n    return simcore.WORLD\n\n\nclass DriveBase:\n    def __init__(self, left_motor, right_motor, wheel_diameter, axle_track):\n        self.l, self.r = left_motor, right_motor\n        self.d = float(wheel_diameter)\n        self.track = float(axle_track)\n        self._s = (200, 700, 150, 600)\n        self._gyro = False\n        self.reset()\n\n    def _deg_per_mm(self):\n        return 360.0 / (math.pi * self.d)\n\n    def drive(self, speed, turn_rate):\n        k = self._deg_per_mm()\n        diff = turn_rate * self.track / self.d\n        self.l.run(speed * k + diff)\n        self.r.run(speed * k - diff)\n\n    def stop(self):\n        self.l.stop()\n        self.r.stop()\n\n    def brake(self):\n        self.l.brake()\n        self.r.brake()\n\n    def distance(self):\n        return (self.l.angle() + self.r.angle()) / 2 / self._deg_per_mm() - self._d0\n\n    def angle(self):\n        return (self.l.angle() - self.r.angle()) * self.d / (2 * self.track) - self._a0\n\n    def state(self):\n        k = self._deg_per_mm()\n        return (self.distance(), (self.l.speed() + self.r.speed()) / 2 / k, self.angle(),\n                (self.l.speed() - self.r.speed()) * self.d / (2 * self.track))\n\n    def reset(self, distance=0, angle=0):\n        self._d0 = 0\n        self._a0 = 0\n        self._d0 = self.distance() - distance\n        self._a0 = self.angle() - angle\n\n    def settings(self, straight_speed=None, straight_acceleration=None, turn_rate=None, turn_acceleration=None):\n        if straight_speed is None and turn_rate is None and straight_acceleration is None:\n            return self._s\n        s = list(self._s)\n        if straight_speed is not None:\n            s[0] = straight_speed\n        if straight_acceleration is not None:\n            s[1] = straight_acceleration\n        if turn_rate is not None:\n            s[2] = turn_rate\n        if turn_acceleration is not None:\n            s[3] = turn_acceleration\n        self._s = tuple(s)\n\n    def done(self):\n        return True\n\n    def stalled(self):\n        return self.l.stalled() or self.r.stalled()\n\n    def use_gyro(self, use_gyro):\n        self._gyro = bool(use_gyro)\n\n    def _finish(self, then):\n        n = getattr(then, \"name\", \"HOLD\")\n        if n == \"HOLD\":\n            self.l.hold(); self.r.hold()\n        elif n == \"BRAKE\":\n            self.brake()\n        else:\n            self.stop()\n\n    def straight(self, distance, then=Stop.HOLD, wait=True):\n        start = self.distance()\n        sgn = 1 if distance >= 0 else -1\n        self.drive(sgn * self._s[0], 0)\n        t0 = _W().t\n        while abs(self.distance() - start) \u003c abs(distance):\n            _W().advance(5)\n            if self.stalled() and _W().t - t0 > 0.3:\n                break\n        self._finish(then)\n\n    def turn(self, angle, then=Stop.HOLD, wait=True):\n        start = self.angle()\n        sgn = 1 if angle >= 0 else -1\n        self.drive(0, sgn * self._s[2])\n        t0 = _W().t\n        while abs(self.angle() - start) \u003c abs(angle):\n            _W().advance(5)\n            if _W().t - t0 > 10:\n                break\n        self._finish(then)\n\n    def curve(self, radius, angle, then=Stop.HOLD, wait=True):\n        self.straight(abs(radius * angle * math.pi / 180), then, wait)\n\n\nGyroDriveBase = DriveBase\n", "pybricks/tools.py": "\"\"\"Simulated pybricks.tools\"\"\"\nimport simcore\n\n\ndef wait(time):\n    simcore.WORLD.advance(float(time))\n\n\nclass StopWatch:\n    def __init__(self):\n        self._t0 = simcore.WORLD.t\n        self._paused = None\n\n    def time(self):\n        now = self._paused if self._paused is not None else simcore.WORLD.t\n        return int(round((now - self._t0) * 1000))\n\n    def reset(self):\n        self._t0 = simcore.WORLD.t\n        if self._paused is not None:\n            self._paused = simcore.WORLD.t\n\n    def pause(self):\n        if self._paused is None:\n            self._paused = simcore.WORLD.t\n\n    def resume(self):\n        if self._paused is not None:\n            self._t0 += simcore.WORLD.t - self._paused\n            self._paused = None\n\n\ndef vector(*a):\n    return tuple(a)\n\n\nclass Matrix(tuple):\n    pass\n\n\ndef hub_menu(*a):\n    return a[0] if a else None\n"}</script>
+<script type="application/json" id="builtin">{"robot.py": "# robot.py -- shared hardware, sampling and feature code for Lab 4.\n# collect.py, classify.py and calibrate.py all import this file, so the\n# features used for training and for live classification are IDENTICAL.\n\nfrom pybricks.hubs import PrimeHub\nfrom pybricks.pupdevices import Motor\nfrom pybricks.parameters import Port, Direction, Color, Button\nfrom pybricks.tools import wait, StopWatch\nfrom umath import sqrt\n\n# ----------------------------------------------------------------------------\n# 1. HARDWARE SETUP (same drive motors as Lab 3)\n# ----------------------------------------------------------------------------\nhub = PrimeHub()\n\n# Free the CENTER button for our menus. Stop the program with the BLUETOOTH\n# button instead (top-right button on the SPIKE Prime hub).\ntry:\n    hub.system.set_stop_button(Button.BLUETOOTH)\nexcept AttributeError:\n    pass\n\nleft_motor = Motor(Port.A, Direction.COUNTERCLOCKWISE)\nright_motor = Motor(Port.B)\n\n# We drive the motors directly with run() instead of DriveBase:\n#  - no gyro heading correction fighting us when the robot is lifted\n#  - DriveBase may give up / stop when stalled; run() keeps pushing,\n#    which is exactly the \"blocked\" signal we want to measure.\n\n# ----------------------------------------------------------------------------\n# 2. CONSTANTS -- keep these the SAME for training, testing and the demo\n# ----------------------------------------------------------------------------\nLABELS = [\"LEVEL\", \"UPHILL\", \"DOWNHILL\", \"SLIP\", \"BLOCKED\"]\nCHARS = \"LUDSB\"\nCOLORS = [Color.GREEN, Color.ORANGE, Color.CYAN, Color.MAGENTA, Color.RED]\n\nCMD_SPEED = 270      # wheel speed, deg/s  (~140 mm/s with 60 mm wheels)\nSAMPLE_MS = 20       # sampling period (same as Lab 3 LOOP_MS)\nWINDOW = 50          # samples per feature window -> 1.0 s\nSETTLE_MS = 500      # ignore the start-up transient after the motors start\nCOUNTDOWN_MS = 1500  # time to let go of the robot after pressing CENTER\n\n# If calibrate.py shows the forward direction is a different IMU axis,\n# change FWD_AXIS (0 = x, 1 = y, 2 = z) and/or FWD_SIGN.\nFWD_AXIS = 0\nFWD_SIGN = 1\n\nFEATURE_NAMES = [\n    \"pitch_mean\",    # deg       -> uphill / downhill / level\n    \"ax_mean\",       # mm/s^2    -> gravity component along travel direction\n    \"amag_std\",      # mm/s^2    -> vibration: driving on floor vs still body\n    \"gyro_std\",      # deg/s     -> vibration / bumps\n    \"speed_ratio\",   # actual / commanded wheel speed -> blocked ~0, slip ~1\n    \"load_mean\",     # mNm       -> slip low, uphill high, blocked very high\n    \"load_std\",      # mNm       -> extra slip vs level signal\n]\n\n# ----------------------------------------------------------------------------\n# 3. SENSOR SNAPSHOT -- read every sensor ONCE per sample (Lab 3 pattern)\n# ----------------------------------------------------------------------------\ndef sample():\n    pitch, roll = hub.imu.tilt()\n    a = hub.imu.acceleration()\n    g = hub.imu.angular_velocity()\n    amag = sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])\n    gmag = sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2])\n    spd = (left_motor.speed() + right_motor.speed()) / 2\n    load = (left_motor.load() + right_motor.load()) / 2\n    return (pitch, FWD_SIGN * a[FWD_AXIS], amag, gmag, spd, load)\n\n\ndef record_window(n=WINDOW):\n    \"\"\"Record n samples at a steady SAMPLE_MS period.\"\"\"\n    win = []\n    timer = StopWatch()\n    for i in range(n):\n        win.append(sample())\n        target = (i + 1) * SAMPLE_MS\n        while timer.time() \u003c target:\n            wait(1)\n    return win\n\n\n# ----------------------------------------------------------------------------\n# 4. FEATURE EXTRACTION -- window (list of samples) -> feature vector\n# ----------------------------------------------------------------------------\ndef mean(v):\n    return sum(v) / len(v)\n\n\ndef std(v):\n    m = mean(v)\n    return sqrt(sum((x - m) * (x - m) for x in v) / len(v))\n\n\ndef extract(win):\n    pitch = [s[0] for s in win]\n    ax = [s[1] for s in win]\n    amag = [s[2] for s in win]\n    gmag = [s[3] for s in win]\n    spd = [s[4] for s in win]\n    load = [s[5] for s in win]\n    return [\n        mean(pitch),\n        mean(ax),\n        std(amag),\n        std(gmag),\n        mean(spd) / CMD_SPEED,\n        mean(load),\n        std(load),\n    ]\n\n\ndef fmt(values):\n    return \",\".join(\"{:.4f}\".format(v) for v in values)\n\n\n# ----------------------------------------------------------------------------\n# 5. DRIVE + UI HELPERS\n# ----------------------------------------------------------------------------\ndef drive_start():\n    left_motor.run(CMD_SPEED)\n    right_motor.run(CMD_SPEED)\n\n\ndef drive_stop():\n    left_motor.brake()\n    right_motor.brake()\n\n\ndef wait_imu_ready():\n    \"\"\"Keep the robot still at start-up so the IMU can calibrate.\"\"\"\n    hub.light.on(Color.YELLOW)\n    try:\n        while not hub.imu.ready():\n            wait(10)\n    except AttributeError:\n        wait(1000)\n\n\ndef wait_button():\n    \"\"\"Block until one button is pressed AND released; return it.\"\"\"\n    while True:\n        pressed = hub.buttons.pressed()\n        if pressed:\n            for b in pressed:\n                button = b\n                break\n            while hub.buttons.pressed():\n                wait(10)\n            return button\n        wait(10)\n\n\ndef show_label(idx):\n    hub.display.char(CHARS[idx])\n    hub.light.on(COLORS[idx])\n\n\ndef choose_label(idx):\n    \"\"\"LEFT/RIGHT cycles through labels, CENTER confirms. Returns label index.\"\"\"\n    while True:\n        show_label(idx)\n        b = wait_button()\n        if b == Button.LEFT:\n            idx = (idx - 1) % len(LABELS)\n        elif b == Button.RIGHT:\n            idx = (idx + 1) % len(LABELS)\n        elif b == Button.CENTER:\n            return idx\n\n\ndef countdown():\n    hub.speaker.beep(800, 100)\n    wait(COUNTDOWN_MS)\n", "calibrate.py": "# calibrate.py -- run this FIRST. Prints raw IMU + motor values live.\n#\n#   CENTER : toggle the drive motors on/off (at CMD_SPEED)\n#   BLUETOOTH button : stop the program\n#\n# Try every condition and write down what changes:\n#   level floor, uphill, downhill, lifted on a block (slip), held / against wall (blocked)\n# Things to check:\n#   * Which sign of pitch means nose-UP?  (doesn't matter for KNN, but good for the report)\n#   * Which accel axis points forward? Tip the hub's nose down: that axis changes most.\n#     If it isn't x, change FWD_AXIS / FWD_SIGN in robot.py.\n#   * Does load() go very high when blocked and near 0 when lifted?\n\nfrom robot import *\n\nwait_imu_ready()\nhub.light.on(Color.WHITE)\nrunning = False\n\nwhile True:\n    if Button.CENTER in hub.buttons.pressed():\n        while hub.buttons.pressed():\n            wait(10)\n        running = not running\n        if running:\n            drive_start()\n            hub.light.on(Color.GREEN)\n        else:\n            drive_stop()\n            hub.light.on(Color.WHITE)\n\n    pitch, roll = hub.imu.tilt()\n    a = hub.imu.acceleration()\n    g = hub.imu.angular_velocity()\n    print(\n        \"pitch {:6.1f} roll {:6.1f} | acc {:6.0f} {:6.0f} {:6.0f} | gyro {:6.1f} {:6.1f} {:6.1f}\"\n        \" | spd L {:5.0f} R {:5.0f} | load L {:5.0f} R {:5.0f} | stall {} {}\".format(\n            pitch, roll, a[0], a[1], a[2], g[0], g[1], g[2],\n            left_motor.speed(), right_motor.speed(),\n            left_motor.load(), right_motor.load(),\n            left_motor.stalled(), right_motor.stalled(),\n        )\n    )\n    wait(100)\n", "collect.py": "# collect.py -- record labeled feature vectors for training / testing.\n#\n#   LEFT / RIGHT : choose the label (L U D S B shown on the display)\n#   CENTER       : start a trial (beep, 1.5 s to let go, then it drives)\n#   BLUETOOTH    : stop the program\n#\n# Each trial prints N_WINDOWS lines:   DATA,\u003ctrial>,\u003cLABEL>,f1,...,f7\n# Capture them on your Mac, e.g.\n#   pybricksdev run ble collect.py | tee data/train_session1.txt\n# (or copy/paste from the Pybricks Code console into a .txt file).\n#\n# Setup per label:\n#   LEVEL    : flat floor, clear path ahead\n#   UPHILL   : bottom of the ramp, facing up\n#   DOWNHILL : top of the ramp, facing down\n#   SLIP     : robot on a block, wheels in the air\n#   BLOCKED  : front against a wall / box, or hold it in place\n#\n# Trial length = SETTLE_MS + N_WINDOWS * 1 s. At ~140 mm/s, 3 windows is\n# ~50 cm of travel -- lower N_WINDOWS if your ramp is shorter.\n\nfrom robot import *\n\nN_WINDOWS = 3\n\n\ndef main():\n    wait_imu_ready()\n    print(\"HEADER,trial,label,\" + \",\".join(FEATURE_NAMES))\n    trial = 0\n    idx = 0\n    while True:\n        idx = choose_label(idx)\n        trial += 1\n        countdown()\n        drive_start()\n        wait(SETTLE_MS)\n        for _ in range(N_WINDOWS):\n            f = extract(record_window())\n            print(\"DATA,{},{},{}\".format(trial, LABELS[idx], fmt(f)))\n        drive_stop()\n        hub.speaker.beep(1200, 150)\n        print(\"# trial\", trial, LABELS[idx], \"done\")\n\n\nmain()\n", "classify.py": "# classify.py -- on-robot KNN terrain / motion classifier.\n#\n# MODE = \"live\": demo mode.\n#   CENTER starts driving straight; the label is classified every 0.25 s\n#   from a rolling 1 s window and shown on the display (L U D S B) + light,\n#   with a beep when it changes. CENTER again stops.\n#\n# MODE = \"test\": scoring mode for NEW trials.\n#   LEFT/RIGHT pick the TRUE label, CENTER runs one trial. Prints\n#     TEST,\u003ctrial>,\u003cTRUE>,\u003cPRED>     (hub prediction per window)\n#     DATA,\u003ctrial>,\u003cTRUE>,f1..f7     (features, so evaluate.py can re-score offline)\n#   Capture with: pybricksdev run ble classify.py | tee data/test_session1.txt\n#\n# model.py is generated by offline/train.py -- re-run it after new data.\n\nfrom robot import *\nimport model\n\nMODE = \"live\"        # \"live\" or \"test\"\nSTEP = 12            # new samples between live classifications (~0.25 s)\nCONFIRM = 2          # same prediction this many times in a row before display changes\nTEST_WINDOWS = 3     # windows per test trial (match collect.py N_WINDOWS)\n\n\n# ----------------------------------------------------------------------------\n# KNN\n# ----------------------------------------------------------------------------\ndef normalize(f):\n    return [(f[i] - model.MEAN[j]) / model.STD[j] for j, i in enumerate(model.FEAT_IDX)]\n\n\ndef knn(f):\n    \"\"\"Return (predicted label index, votes list) for raw feature vector f.\"\"\"\n    z = normalize(f)\n    dists = []\n    for row, lab in zip(model.X, model.Y):\n        d = 0.0\n        for a, b in zip(row, z):\n            d += (a - b) * (a - b)\n        dists.append((d, lab))\n    dists.sort()\n    nearest = dists[:model.K]\n    votes = [0] * len(LABELS)\n    for _, lab in nearest:\n        votes[lab] += 1\n    best = max(votes)\n    for _, lab in nearest:          # tie-break: label of the closest neighbor\n        if votes[lab] == best:\n            return lab, votes\n    return nearest[0][1], votes\n\n\ndef votes_str(votes):\n    return \" \".join(\"{}:{}\".format(CHARS[i], v) for i, v in enumerate(votes) if v)\n\n\n# ----------------------------------------------------------------------------\n# LIVE DEMO\n# ----------------------------------------------------------------------------\ndef center_pressed():\n    if Button.CENTER in hub.buttons.pressed():\n        while hub.buttons.pressed():\n            wait(10)\n        return True\n    return False\n\n\ndef live():\n    while True:\n        hub.display.char(\">\")\n        hub.light.on(Color.WHITE)\n        print(\"# LIVE: press CENTER to start\")\n        while wait_button() != Button.CENTER:\n            pass\n        countdown()\n        drive_start()\n        wait(SETTLE_MS)\n        clock = StopWatch()\n        buf = record_window(WINDOW)\n        shown, cand, count = None, None, 0\n\n        while True:\n            f = extract(buf)\n            pred, votes = knn(f)\n            if pred == cand:\n                count += 1\n            else:\n                cand, count = pred, 1\n            if count >= CONFIRM and cand != shown:\n                shown = cand\n                show_label(shown)\n                hub.speaker.beep(1000, 60)\n            print(\"t={:6.2f} raw={:8s} shown={:8s} votes[{}] pitch={:5.1f} spd={:4.2f} load={:5.1f}\".format(\n                clock.time() / 1000, LABELS[pred],\n                LABELS[shown] if shown is not None else \"-\",\n                votes_str(votes), f[0], f[4], f[5]))\n\n            # slide the window forward by STEP samples\n            new = record_window(STEP)\n            buf = buf[STEP:] + new\n            if center_pressed():\n                break\n        drive_stop()\n        print(\"# stopped\")\n\n\n# ----------------------------------------------------------------------------\n# TEST MODE (new trials not used for training)\n# ----------------------------------------------------------------------------\ndef test():\n    print(\"HEADER,trial,label,\" + \",\".join(FEATURE_NAMES))\n    idx, trial = 0, 0\n    correct, total = 0, 0\n    while True:\n        idx = choose_label(idx)\n        trial += 1\n        countdown()\n        drive_start()\n        wait(SETTLE_MS)\n        preds = []\n        for _ in range(TEST_WINDOWS):\n            f = extract(record_window())\n            pred, votes = knn(f)\n            preds.append(pred)\n            print(\"DATA,{},{},{}\".format(trial, LABELS[idx], fmt(f)))\n            print(\"TEST,{},{},{}\".format(trial, LABELS[idx], LABELS[pred]))\n        drive_stop()\n        for p in preds:\n            total += 1\n            correct += (p == idx)\n        # show the majority prediction of this trial\n        maj = max(range(len(LABELS)), key=lambda i: preds.count(i))\n        hub.display.char(CHARS[maj])\n        hub.speaker.beep(1200 if maj == idx else 300, 200)\n        print(\"# trial {} true={} pred={}  running accuracy {}/{} = {:.1f}%\".format(\n            trial, LABELS[idx], LABELS[maj], correct, total, 100 * correct / total))\n        wait(1000)\n\n\n# ----------------------------------------------------------------------------\ndef main():\n    if not model.X:\n        print(\"model.py is empty -- collect data and run offline/train.py first\")\n        hub.display.char(\"?\")\n        wait(3000)\n        return\n    print(\"# model: K={} samples={} features={}\".format(\n        model.K, len(model.X), [FEATURE_NAMES[i] for i in model.FEAT_IDX]))\n    wait_imu_ready()\n    if MODE == \"test\":\n        test()\n    else:\n        live()\n\n\nmain()\n", "model.py": "# Generated by offline/train.py -- do not edit by hand.\n# Placeholder: collect data, then run  python3 offline/train.py\nLABELS = [\"LEVEL\", \"UPHILL\", \"DOWNHILL\", \"SLIP\", \"BLOCKED\"]\nFEAT_IDX = [0, 1, 2, 3, 4, 5, 6]\nK = 1\nMEAN = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]\nSTD = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]\nX = []\nY = []\n", "README.md": "# Lab 4 \u2013 Learning-Based Terrain Classification (KNN)\n\nClasses: **L**evel, **U**phill, **D**ownhill, **S**lip (on a block), **B**locked.\n\n## Files\n| File | Runs on | Purpose |\n|---|---|---|\n| `robot.py` | hub | Shared hardware, constants, sampling, feature extraction, button UI |\n| `calibrate.py` | hub | Live raw IMU + motor readout (CENTER toggles motors) |\n| `collect.py` | hub | Record labeled training/test windows \u2192 `DATA,...` lines |\n| `classify.py` | hub | KNN on the robot. `MODE=\"live\"` = demo, `MODE=\"test\"` = scored new trials |\n| `model.py` | hub | **Generated** by `offline/train.py` (normalization + training vectors + K) |\n| `offline/train.py` | Mac | Leave-one-trial-out CV, K sweep, feature ablation, writes `model.py` |\n| `offline/evaluate.py` | Mac | Accuracy + confusion matrix on new test trials |\n| `offline/knn_lib.py` | Mac | Shared helpers (same KNN as the hub) |\n\nHub buttons: **LEFT/RIGHT** choose label, **CENTER** start/stop, **BLUETOOTH** stops the program.\n\n## Workflow\n```bash\npip install numpy matplotlib pybricksdev     # once, on the Mac\n\n# 1. Check sensors (all 5 conditions); fix FWD_AXIS in robot.py if needed\npybricksdev run ble calibrate.py\n\n# 2. Training data: ~10 trials per label (more is fine, multiple sessions OK)\npybricksdev run ble collect.py | tee data/train_session1.txt\n\n# 3. Train -> writes model.py\npython3 offline/train.py\npython3 offline/train.py --drop gyro_std      # optional: try feature subsets\n\n# 4. New test trials (different day/setup), scored live on the hub\n#    set MODE = \"test\" in classify.py\npybricksdev run ble classify.py | tee data/test_session1.txt\npython3 offline/evaluate.py\n\n# 5. Demo: set MODE = \"live\" in classify.py\npybricksdev run ble classify.py\n```\nPybricks Code (web) works too: open all .py files in the app, run `collect.py`,\nand copy the console output into `data/train_*.txt`.\n\n## Rules that keep accuracy honest\n- Keep `CMD_SPEED`, `WINDOW`, `SETTLE_MS` identical for training, testing and the demo.\n  If you change any of them, re-collect the data.\n- Re-run `train.py` and re-upload `model.py` after every new batch of training data.\n- Never put `test_*` files in the training set. `train.py` reads only `data/train_*`.\n- Collect at a few battery levels and starting positions.\n\n## Report outputs\n- `train.py`: per-class feature means, K sweep table, CV confusion, ablation \u2192 feature selection & K choice\n- `evaluate.py`: test accuracy, per-class recall, confusion matrix PNG, most-confused pairs\n", "offline/train.py": "#!/usr/bin/env python3\n\"\"\"Train the KNN offline and export ../model.py for the hub.\n\nUsage (from the Robotics_Lab4 folder):\n    python3 offline/train.py                          # all data/train_*.txt, all features, sweep K\n    python3 offline/train.py --drop gyro_std,ax_mean  # try without some features\n    python3 offline/train.py --k 5                    # force K\n\nWhat it does:\n  1. Loads DATA lines from the training logs.\n  2. Leave-one-TRIAL-out cross-validation (windows from the same trial never\n     appear in both train and validation -> honest accuracy).\n  3. Sweeps odd K = 1..15 and picks the best.\n  4. Feature ablation: drops each feature in turn and reports the accuracy change.\n  5. Fits normalization on ALL training data and writes model.py.\n\"\"\"\nimport argparse\nimport glob\nimport os\n\nimport numpy as np\n\nfrom knn_lib import (FEATURE_NAMES, LABELS, ROOT, HERE, load_features, zfit,\n                     knn_predict, print_report, save_confusion_png)\n\n\ndef loto_cv(X, y, g, k):\n    preds = np.empty_like(y)\n    for grp in np.unique(g):\n        te = g == grp\n        tr = ~te\n        m, s = zfit(X[tr])\n        preds[te] = knn_predict((X[tr] - m) / s, y[tr], (X[te] - m) / s, k)\n    return preds\n\n\ndef accuracy(X, y, g, k):\n    return (loto_cv(X, y, g, k) == y).mean() * 100\n\n\ndef write_model(path, feat_idx, k, mean, std, Xn, y):\n    def flist(v):\n        return \"[\" + \", \".join(\"{:.4f}\".format(x) for x in v) + \"]\"\n    lines = [\n        \"# Generated by offline/train.py -- do not edit by hand.\",\n        \"# features: \" + \", \".join(FEATURE_NAMES[i] for i in feat_idx),\n        \"LABELS = \" + repr(LABELS),\n        \"FEAT_IDX = \" + repr(list(map(int, feat_idx))),\n        \"K = {}\".format(k),\n        \"MEAN = \" + flist(mean),\n        \"STD = \" + flist(std),\n        \"X = [\",\n    ]\n    lines += [\"    \" + flist(row) + \",\" for row in Xn]\n    lines += [\"]\", \"Y = \" + repr([int(v) for v in y]), \"\"]\n    with open(path, \"w\") as fh:\n        fh.write(\"\\n\".join(lines))\n\n\ndef main():\n    ap = argparse.ArgumentParser()\n    ap.add_argument(\"--data\", default=os.path.join(ROOT, \"data\", \"train_*\"),\n                    help=\"glob for training logs (default data/train_*)\")\n    ap.add_argument(\"--drop\", default=\"\", help=\"comma-separated feature names to leave out\")\n    ap.add_argument(\"--k\", type=int, default=0, help=\"force K (default: sweep)\")\n    ap.add_argument(\"--out\", default=os.path.join(ROOT, \"model.py\"))\n    args = ap.parse_args()\n\n    paths = sorted(glob.glob(args.data))\n    if not paths:\n        raise SystemExit(\"No files match \" + args.data)\n    X, y, g = load_features(paths)\n    if len(X) == 0:\n        raise SystemExit(\"No DATA lines found in \" + \", \".join(paths))\n\n    print(\"Files:\", \", \".join(os.path.basename(p) for p in paths))\n    print(\"Windows: {}   trials: {}\".format(len(X), len(np.unique(g))))\n    for i, lab in enumerate(LABELS):\n        n_win = (y == i).sum()\n        n_tr = len(np.unique(g[y == i]))\n        print(\"  {:\u003c9} {:4d} windows  {:3d} trials\".format(lab, n_win, n_tr))\n\n    drop = [d.strip() for d in args.drop.split(\",\") if d.strip()]\n    for d in drop:\n        if d not in FEATURE_NAMES:\n            raise SystemExit(\"Unknown feature '{}'. Choose from {}\".format(d, FEATURE_NAMES))\n    feat_idx = [i for i, n in enumerate(FEATURE_NAMES) if n not in drop]\n    Xs = X[:, feat_idx]\n    print(\"Features:\", [FEATURE_NAMES[i] for i in feat_idx])\n\n    # ---- class-wise feature means (useful table for the report) ----\n    print(\"\\nMean raw feature value per class:\")\n    print(\"{:\u003c9}\".format(\"\") + \"\".join(\"{:>12}\".format(FEATURE_NAMES[i][:11]) for i in feat_idx))\n    for c, lab in enumerate(LABELS):\n        if (y == c).any():\n            print(\"{:\u003c9}\".format(lab) + \"\".join(\"{:>12.2f}\".format(v) for v in Xs[y == c].mean(axis=0)))\n\n    # ---- K sweep ----\n    max_k = max(1, len(Xs) - max(np.bincount(np.unique(g, return_inverse=True)[1])))\n    if args.k:\n        best_k = args.k\n    else:\n        print(\"\\nK sweep (leave-one-trial-out CV):\")\n        results = []\n        for k in range(1, 16, 2):\n            if k > max_k:\n                break\n            acc = accuracy(Xs, y, g, k)\n            results.append((acc, k))\n            print(\"  K={:2d}  accuracy {:5.1f}%\".format(k, acc))\n        best_acc, best_k = max(results)   # ties -> larger K (more robust to noise)\n        print(\"Best K = {} ({:.1f}%)\".format(best_k, best_acc))\n\n    preds = loto_cv(Xs, y, g, best_k)\n    cm, _ = print_report(y, preds, \"Cross-validation, K={}\".format(best_k))\n    save_confusion_png(cm, \"Training CV confusion (K={})\".format(best_k),\n                       os.path.join(HERE, \"cv_confusion.png\"))\n\n    # ---- feature ablation ----\n    if len(feat_idx) > 1:\n        base = (preds == y).mean() * 100\n        print(\"\\nFeature ablation at K={} (baseline {:.1f}%):\".format(best_k, base))\n        for j, fi in enumerate(feat_idx):\n            keep = [c for c in range(len(feat_idx)) if c != j]\n            acc = accuracy(Xs[:, keep], y, g, best_k)\n            print(\"  without {:\u003c12} {:5.1f}%  ({:+.1f})\".format(FEATURE_NAMES[fi], acc, acc - base))\n\n    # ---- final model on all training data ----\n    m, s = zfit(Xs)\n    write_model(args.out, feat_idx, best_k, m, s, (Xs - m) / s, y)\n    print(\"\\nWrote {}  (K={}, {} training vectors). Upload it with the hub scripts.\".format(\n        args.out, best_k, len(Xs)))\n\n\nif __name__ == \"__main__\":\n    main()\n", "offline/evaluate.py": "#!/usr/bin/env python3\n\"\"\"Score the classifier on NEW test trials (never used for training).\n\nUsage (from the Robotics_Lab4 folder):\n    python3 offline/evaluate.py                 # all data/test_*\n    python3 offline/evaluate.py data/test_day2.txt\n\nReads two kinds of lines from the test logs:\n  TEST,trial,TRUE,PRED  -> predictions the HUB made live (classify.py test mode)\n  DATA,trial,TRUE,f...  -> features; re-classified here with the current model.py\n                           (also works on logs recorded with collect.py)\nPrints accuracy, per-class recall, confusion matrix, most-confused pairs,\nand per-trial majority-vote accuracy. Saves confusion PNGs in offline/.\n\"\"\"\nimport glob\nimport os\nimport sys\n\nimport numpy as np\n\nfrom knn_lib import (LABELS, ROOT, HERE, read_lines, load_features, load_model,\n                     knn_predict, print_report, save_confusion_png)\n\n\ndef trial_majority(y, p, g):\n    yt, pt = [], []\n    for grp in np.unique(g):\n        sel = g == grp\n        yt.append(np.bincount(y[sel]).argmax())\n        pt.append(np.bincount(p[sel], minlength=len(LABELS)).argmax())\n    return np.array(yt), np.array(pt)\n\n\ndef main():\n    paths = sys.argv[1:] or sorted(glob.glob(os.path.join(ROOT, \"data\", \"test_*\")))\n    if not paths:\n        raise SystemExit(\"No test files (expected data/test_*)\")\n    print(\"Test files:\", \", \".join(os.path.basename(p) for p in paths))\n\n    # 1) live hub predictions\n    yt, yp = [], []\n    for _, parts in read_lines(paths, \"TEST\"):\n        try:\n            yt.append(LABELS.index(parts[2]))\n            yp.append(LABELS.index(parts[3]))\n        except (ValueError, IndexError):\n            pass\n    if yt:\n        cm, acc = print_report(yt, yp, \"Hub predictions (TEST lines)\")\n        save_confusion_png(cm, \"Hub test confusion ({:.1f}%)\".format(acc),\n                           os.path.join(HERE, \"test_confusion_hub.png\"))\n\n    # 2) offline re-classification of the test features with current model.py\n    X, y, g = load_features(paths)\n    if len(X):\n        mdl = load_model(os.path.join(ROOT, \"model.py\"))\n        if not mdl[\"X\"]:\n            raise SystemExit(\"model.py is empty -- run offline/train.py first\")\n        Xs = X[:, mdl[\"FEAT_IDX\"]]\n        Z = (Xs - np.array(mdl[\"MEAN\"])) / np.array(mdl[\"STD\"])\n        p = knn_predict(np.array(mdl[\"X\"]), np.array(mdl[\"Y\"]), Z, mdl[\"K\"])\n        cm, acc = print_report(y, p, \"model.py on test features, per window (K={})\".format(mdl[\"K\"]))\n        save_confusion_png(cm, \"Test confusion per window ({:.1f}%)\".format(acc),\n                           os.path.join(HERE, \"test_confusion.png\"))\n        ty, tp = trial_majority(y, p, g)\n        print_report(ty, tp, \"Per-trial majority vote ({} trials)\".format(len(ty)))\n\n    if not yt and not len(X):\n        print(\"No TEST or DATA lines found.\")\n\n\nif __name__ == \"__main__\":\n    main()\n", "offline/knn_lib.py": "\"\"\"Shared helpers for train.py / evaluate.py (runs on your Mac, needs numpy).\n\nThe KNN here mirrors classify.py on the hub exactly:\nz-score normalization, squared Euclidean distance, majority vote,\nties broken by the label of the closest neighbor.\n\"\"\"\nimport os\nimport runpy\n\nimport numpy as np\n\nLABELS = [\"LEVEL\", \"UPHILL\", \"DOWNHILL\", \"SLIP\", \"BLOCKED\"]\nFEATURE_NAMES = [\"pitch_mean\", \"ax_mean\", \"amag_std\", \"gyro_std\",\n                 \"speed_ratio\", \"load_mean\", \"load_std\"]\n\nHERE = os.path.dirname(os.path.abspath(__file__))\nROOT = os.path.dirname(HERE)\n\n\ndef read_lines(paths, prefix):\n    \"\"\"Yield (filename, comma-split fields) for every line starting with prefix.\"\"\"\n    for p in paths:\n        with open(p, encoding=\"utf-8\", errors=\"ignore\") as fh:\n            for line in fh:\n                line = line.strip()\n                i = line.find(prefix + \",\")       # tolerate junk before the tag\n                if i \u003c 0:\n                    continue\n                yield os.path.basename(p), line[i:].split(\",\")\n\n\ndef load_features(paths):\n    \"\"\"Parse DATA lines -> X (n x 7), y (n,), groups (n,) where group = file#trial.\"\"\"\n    X, y, g = [], [], []\n    for fname, parts in read_lines(paths, \"DATA\"):\n        try:\n            feats = [float(v) for v in parts[3:3 + len(FEATURE_NAMES)]]\n            label = LABELS.index(parts[2])\n        except (ValueError, IndexError):\n            continue\n        if len(feats) != len(FEATURE_NAMES):\n            continue\n        X.append(feats)\n        y.append(label)\n        g.append(\"{}#{}\".format(fname, parts[1]))\n    return np.array(X, dtype=float), np.array(y, dtype=int), np.array(g)\n\n\ndef zfit(X):\n    m = X.mean(axis=0)\n    s = X.std(axis=0)\n    s[s \u003c 1e-9] = 1.0\n    return m, s\n\n\ndef knn_predict(Xtr, ytr, Xte, k):\n    d = ((Xte[:, None, :] - Xtr[None, :, :]) ** 2).sum(axis=-1)\n    order = np.argsort(d, axis=1, kind=\"stable\")[:, :k]\n    preds = np.empty(len(Xte), dtype=int)\n    for i, row in enumerate(order):\n        labs = ytr[row]\n        counts = np.bincount(labs, minlength=len(LABELS))\n        best = counts.max()\n        for lab in labs:                # nearest-first tie break\n            if counts[lab] == best:\n                preds[i] = lab\n                break\n    return preds\n\n\ndef confusion(y_true, y_pred):\n    n = len(LABELS)\n    cm = np.zeros((n, n), dtype=int)\n    for t, p in zip(y_true, y_pred):\n        cm[t, p] += 1\n    return cm\n\n\ndef print_report(y_true, y_pred, title):\n    y_true, y_pred = np.asarray(y_true), np.asarray(y_pred)\n    cm = confusion(y_true, y_pred)\n    acc = (y_true == y_pred).mean() * 100 if len(y_true) else 0.0\n    print(\"\\n=== {} ===\".format(title))\n    print(\"Overall accuracy: {}/{} = {:.1f}%\".format((y_true == y_pred).sum(), len(y_true), acc))\n    w = 9\n    print(\"\\nConfusion matrix (rows = true, cols = predicted)\")\n    print(\" \" * w + \"\".join(\"{:>{w}}\".format(l[:8], w=w) for l in LABELS) + \"   recall\")\n    for i, l in enumerate(LABELS):\n        row_total = cm[i].sum()\n        rec = \"{:6.1f}%\".format(100 * cm[i, i] / row_total) if row_total else \"   n/a\"\n        print(\"{:\u003c{w}}\".format(l, w=w) + \"\".join(\"{:>{w}}\".format(v, w=w) for v in cm[i]) + \"  \" + rec)\n    # most confused pairs\n    pairs = [(cm[i, j], LABELS[i], LABELS[j]) for i in range(len(LABELS))\n             for j in range(len(LABELS)) if i != j and cm[i, j] > 0]\n    pairs.sort(reverse=True)\n    if pairs:\n        print(\"\\nMost confused (true -> predicted):\")\n        for c, a, b in pairs[:3]:\n            print(\"  {} -> {}: {}\".format(a, b, c))\n    return cm, acc\n\n\ndef save_confusion_png(cm, title, path):\n    try:\n        import matplotlib\n        matplotlib.use(\"Agg\")\n        import matplotlib.pyplot as plt\n    except ImportError:\n        print(\"(matplotlib not installed -- skipping {})\".format(path))\n        return\n    fig, ax = plt.subplots(figsize=(5.5, 4.8))\n    ax.imshow(cm, cmap=\"Blues\")\n    ax.set_xticks(range(len(LABELS)))\n    ax.set_yticks(range(len(LABELS)))\n    ax.set_xticklabels(LABELS, rotation=35, ha=\"right\")\n    ax.set_yticklabels(LABELS)\n    ax.set_xlabel(\"Predicted\")\n    ax.set_ylabel(\"True\")\n    ax.set_title(title)\n    thresh = cm.max() / 2 if cm.max() else 0\n    for i in range(cm.shape[0]):\n        for j in range(cm.shape[1]):\n            ax.text(j, i, str(cm[i, j]), ha=\"center\", va=\"center\",\n                    color=\"white\" if cm[i, j] > thresh else \"black\")\n    fig.tight_layout()\n    fig.savefig(path, dpi=150)\n    plt.close(fig)\n    print(\"Saved\", path)\n\n\ndef load_model(path):\n    m = runpy.run_path(path)\n    return {k: m[k] for k in (\"FEAT_IDX\", \"K\", \"MEAN\", \"STD\", \"X\", \"Y\")}\n", "data/README.txt": "Put train_*.txt and test_*.txt logs here.\n"}</script>
+<script>
+{
+const PYO = window.__PYO_URL || "https://cdn.jsdelivr.net/pyodide/v0.29.5/full/";
+const LABELS = ["LEVEL","UPHILL","DOWNHILL","SLIP","BLOCKED"], CHARS = "LUDSB";
+const LCOL = {LEVEL:"#2e9e5b",UPHILL:"#e8871e",DOWNHILL:"#1a9fc0",SLIP:"#c03ca8",BLOCKED:"#d6453d"};
+const TEXT_EXT = /\.(py|txt|csv|md|json|log)$/i, SKIP_DIR = /^(\.git|__pycache__|node_modules|\.venv|venv)$/;
+const $ = id => document.getElementById(id);
+const S = {files:{}, base:{}, src:"", py:null, pyLoading:null, numpy:false, jspi:false, live:false, instant:false,
+  running:false, frame:null, tele:[], frames:[], outs:[], rp:null, pressed:new Set(), events:[],
+  scene:"level", match:{tot:0,ok:0,last:null}, desktop:null, downloads:null, dirPath:null, stepsDone:new Set()};
+
+// ---------------------------------------------------------------- console
+const logEl = $("log");
+function log(text, cls){
+  const lines = String(text).replace(/\n$/,"").split("\n");
+  for(const l of lines){
+    const d = document.createElement("div");
+    let c = cls;
+    if(!c){ if(/Traceback|Error|error:/.test(l)) c="e"; else if(/^#/.test(l)) c="s"; }
+    if(c) d.className = c;
+    d.textContent = l;
+    logEl.appendChild(d);
+  }
+  while(logEl.childNodes.length > 3000) logEl.removeChild(logEl.firstChild);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+$("clearLog").onclick = () => { logEl.textContent = ""; };
+$("copyLog").onclick = async () => {
+  try{ await navigator.clipboard.writeText(logEl.innerText); $("copyMsg").textContent = "Copied"; }
+  catch(e){ $("copyMsg").textContent = "Copy blocked: select the text instead"; }
+  setTimeout(() => $("copyMsg").textContent = "", 2000);
+};
+
+// ---------------------------------------------------------------- files
+function setFiles(files, srcNote){
+  S.files = {...files}; S.base = {...files}; S.src = srcNote;
+  $("srcNote").textContent = srcNote + " · " + Object.keys(files).length + " text files";
+  renderFiles(); fillScriptSel(); S.stepsDone.clear(); renderSteps();
+}
+function changedKeys(){ return Object.keys(S.files).filter(k => S.files[k] !== S.base[k]).sort(); }
+function renderFiles(){
+  const keys = Object.keys(S.files).sort((a,b) => (a.includes("/")-b.includes("/")) || a.localeCompare(b));
+  const box = $("fileList"); box.textContent = "";
+  for(const k of keys){
+    const d = document.createElement("div"); d.textContent = k;
+    if(S.files[k] !== S.base[k]){ const e = document.createElement("em"); e.textContent = k in S.base ? "changed" : "new"; if(!(k in S.base)) e.className="new"; d.appendChild(e); }
+    d.onclick = () => openEditor(k);
+    box.appendChild(d);
+  }
+  const ch = changedKeys(), cl = $("changedList"); cl.textContent = "";
+  $("changedBox").style.display = ch.length ? "" : "none";
+  for(const k of ch){
+    const l = document.createElement("label"), c = document.createElement("input");
+    c.type = "checkbox"; c.value = k; c.checked = k.startsWith("data_sim/");
+    l.appendChild(c); l.appendChild(document.createTextNode(" " + k + (k==="model.py" ? "  (overwrites your real model.py)" : "")));
+    cl.appendChild(l);
+  }
+  const canPick = !!window.showDirectoryPicker && !S.desktop?.fs;
+  $("saveBtn").style.display = ((S.desktop?.fs && S.dirPath) || canPick) ? "" : "none";
+  $("saveBtn").textContent = (S.desktop?.fs && S.dirPath) ? "Save checked to folder" : "Save checked into a folder…";
+  $("zipBtn").style.display = "";
+  $("saveNote").textContent = canPick ? "“Save into a folder…” asks you to pick your Robotics_Lab4 folder." : "";
+}
+function fillScriptSel(){
+  const sel = $("scriptSel"), keep = sel.value; sel.textContent = "";
+  for(const k of Object.keys(S.files).filter(k => !k.includes("/") && k.endsWith(".py") && k!=="model.py" && k!=="robot.py").sort()){
+    const o = document.createElement("option"); o.value = k; o.textContent = k; sel.appendChild(o);
+  }
+  if([...sel.options].some(o => o.value===keep)) sel.value = keep;
+  else if([...sel.options].some(o => o.value==="classify.py")) sel.value = "classify.py";
+}
+let edKey = null;
+function openEditor(k){
+  edKey = k; $("edName").textContent = k; $("edText").value = S.files[k] ?? ""; $("edNote").textContent = "";
+  $("editor").style.display = "flex"; $("edText").focus();
+}
+$("edClose").onclick = () => { $("editor").style.display = "none"; };
+$("edSave").onclick = () => { S.files[edKey] = $("edText").value; $("edNote").textContent = "Applied. Used on the next run."; renderFiles(); fillScriptSel(); };
+
+async function readDirHandleEntries(entries){
+  const out = {};
+  async function walk(entry, prefix){
+    if(entry.isFile){
+      if(!TEXT_EXT.test(entry.name)) return;
+      const f = await new Promise((res, rej) => entry.file(res, rej));
+      if(f.size < 2e6) out[prefix + entry.name] = await f.text();
+    } else if(entry.isDirectory && !SKIP_DIR.test(entry.name)){
+      const rd = entry.createReader();
+      let batch;
+      do{ batch = await new Promise((res, rej) => rd.readEntries(res, rej)); for(const e of batch) await walk(e, prefix + entry.name + "/"); }
+      while(batch.length);
+    }
+  }
+  for(const e of entries) await walk(e, "");
+  return out;
+}
+function stripRoot(files){
+  const keys = Object.keys(files); if(!keys.length) return files;
+  const first = keys[0].split("/")[0];
+  if(keys.every(k => k.startsWith(first + "/"))){ const o = {}; for(const k of keys) o[k.slice(first.length+1)] = files[k]; return [o, first]; }
+  return [files, ""];
+}
+$("pickBtn").onclick = () => $("dirIn").click();
+$("dirIn").onchange = async e => {
+  const files = {}; let root = "";
+  for(const f of e.target.files){
+    const p = f.webkitRelativePath || f.name, parts = p.split("/");
+    if(parts.some(x => SKIP_DIR.test(x)) || !TEXT_EXT.test(p) || f.size > 2e6) continue;
+    root = parts[0]; files[parts.slice(1).join("/") || p] = await f.text();
+  }
+  if(!Object.keys(files).length){ log("No .py/.txt files found in that folder.", "w"); return; }
+  S.dirPath = null; setFiles(files, "Picked folder: " + root + " (read-only in the browser)");
+  log("# loaded folder " + root, "g");
+};
+const fig = $("sceneFig");
+fig.addEventListener("dragover", e => { e.preventDefault(); $("drop").style.display = "flex"; });
+fig.addEventListener("dragleave", () => $("drop").style.display = "none");
+fig.addEventListener("drop", async e => {
+  e.preventDefault(); $("drop").style.display = "none";
+  const entries = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  const [files, root] = stripRoot(await readDirHandleEntries(entries));
+  if(!Object.keys(files).length){ log("Drop the whole folder (with robot.py etc.).", "w"); return; }
+  S.dirPath = null; setFiles(files, "Dropped folder: " + (root || "files") + " (read-only in the browser)");
+  log("# loaded dropped folder " + root, "g");
+});
+const BUILTIN = JSON.parse($("builtin").textContent);
+$("builtinBtn").onclick = () => { S.dirPath = null; setFiles(BUILTIN, "Built-in copy of your Lab4 code"); log("# using the built-in Lab4 code", "g"); };
+
+// desktop app: load / save by path
+async function loadByPath(){
+  const d = S.desktop; if(!d?.fs) return;
+  let root = $("pathIn").value.trim().replace(/\/+$/,"");
+  try{ localStorage.setItem("lab4sim.path", root); }catch(e){}
+  const files = {}; let n = 0;
+  async function walk(dir, rel){
+    for(const e of await d.fs.readdir(dir)){
+      if(n > 400) return;
+      if(e.isDirectory){ if(!SKIP_DIR.test(e.name)) await walk(dir + "/" + e.name, rel + e.name + "/"); }
+      else if(e.isFile && TEXT_EXT.test(e.name)){
+        const st = await d.fs.stat(dir + "/" + e.name);
+        if(st.size < 2e6){ files[rel + e.name] = await d.fs.readFile(dir + "/" + e.name, "utf8"); n++; }
+      }
+    }
+  }
+  try{ await walk(root, ""); }
+  catch(err){ log("Couldn't read " + root + ": " + err.message, "e"); return; }
+  if(!files["robot.py"]) log("Note: no robot.py at the top of that folder. Check the path.", "w");
+  S.dirPath = root; setFiles(files, "Folder: " + root);
+  log("# loaded " + Object.keys(files).length + " files from " + root, "g");
+}
+$("loadPath").onclick = loadByPath; $("reloadPath").onclick = loadByPath;
+async function saveViaPicker(keys){
+  let root;
+  try{ root = await window.showDirectoryPicker({mode:"readwrite", id:"lab4"}); }
+  catch(e){ if(e.name !== "AbortError") $("saveNote").textContent = "This browser won't let the page pick a folder (" + e.message + "). Use Download instead."; return; }
+  if(!(await root.getFileHandle("robot.py").then(() => true, () => false))) log("Note: the folder you picked has no robot.py. Make sure it's Robotics_Lab4.", "w");
+  try{
+    for(const k of keys){
+      const parts = k.split("/"); let dir = root;
+      for(const part of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(part, {create:true});
+      const fh = await dir.getFileHandle(parts[parts.length-1], {create:true}), w = await fh.createWritable();
+      await w.write(S.files[k]); await w.close(); S.base[k] = S.files[k];
+    }
+    renderFiles(); log("# saved into " + root.name + ": " + keys.join(", "), "g");
+    $("saveNote").textContent = "Saved into " + root.name + ".";
+  }catch(err){ $("saveNote").textContent = "Save failed: " + err.message; }
+}
+$("saveBtn").onclick = async () => {
+  const d = S.desktop;
+  const keys = [...$("changedList").querySelectorAll("input:checked")].map(c => c.value);
+  if(!keys.length){ $("saveNote").textContent = "Tick at least one file."; return; }
+  if(!(d?.fs && S.dirPath)) return saveViaPicker(keys);
+  try{
+    for(const k of keys){
+      const p = S.dirPath + "/" + k, dir = p.slice(0, p.lastIndexOf("/"));
+      await d.fs.mkdir(dir, {recursive:true});
+      await d.fs.writeFile(p, S.files[k], "utf8");
+      S.base[k] = S.files[k];
+    }
+    renderFiles(); log("# saved to your folder: " + keys.join(", "), "g");
+  }catch(err){ $("saveNote").textContent = "Save failed: " + err.message; }
+};
+
+// zip (stored, no compression)
+const CRC = (() => { const t = new Uint32Array(256); for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c = c&1 ? 0xEDB88320^(c>>>1) : c>>>1; t[n]=c>>>0; } return t; })();
+function crc32(b){ let c = 0xFFFFFFFF; for(const x of b) c = CRC[(c^x)&255]^(c>>>8); return (c^0xFFFFFFFF)>>>0; }
+function makeZip(entries){
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+  for(const [name, text] of entries){
+    const nb = enc.encode(name), db = enc.encode(text), crc = crc32(db);
+    const h = new DataView(new ArrayBuffer(30)); h.setUint32(0,0x04034b50,true); h.setUint16(4,20,true); h.setUint32(14,crc,true); h.setUint32(18,db.length,true); h.setUint32(22,db.length,true); h.setUint16(26,nb.length,true);
+    parts.push(new Uint8Array(h.buffer), nb, db);
+    const c = new DataView(new ArrayBuffer(46)); c.setUint32(0,0x02014b50,true); c.setUint16(4,20,true); c.setUint16(6,20,true); c.setUint32(16,crc,true); c.setUint32(20,db.length,true); c.setUint32(24,db.length,true); c.setUint16(28,nb.length,true); c.setUint32(42,off,true);
+    cen.push(new Uint8Array(c.buffer), nb); off += 30 + nb.length + db.length;
+  }
+  const csz = cen.reduce((a,b) => a+b.length, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true); e.setUint16(8,entries.length,true); e.setUint16(10,entries.length,true); e.setUint32(12,csz,true); e.setUint32(16,off,true);
+  return new Blob([...parts, ...cen, new Uint8Array(e.buffer)], {type:"application/zip"});
+}
+$("zipBtn").onclick = async () => {
+  const keys = [...$("changedList").querySelectorAll("input:checked")].map(c => c.value);
+  if(!keys.length){ $("saveNote").textContent = "Tick at least one file."; return; }
+  const blob = makeZip(keys.map(k => [k, S.files[k]]));
+  try{
+    if(S.downloads) await S.downloads.save({filename:"lab4_sim_files.zip", data: blob});
+    else { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "lab4_sim_files.zip"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+    $("saveNote").textContent = "Downloaded lab4_sim_files.zip. Unzip it into your Robotics_Lab4 folder.";
+  }
+  catch(err){ $("saveNote").textContent = "Download didn't happen: " + (err.message || err); }
+};
+
+// ---------------------------------------------------------------- Python
+function setMode(text, color){ const c = $("modeChip"); c.querySelector("span").textContent = text; c.querySelector("i").style.background = color || "var(--muted)"; }
+function loadScript(src){ return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("could not load " + src)); document.head.appendChild(s); }); }
+async function ensurePy(){
+  if(S.py) return S.py;
+  if(S.pyLoading) return S.pyLoading;
+  S.pyLoading = (async () => {
+    setMode("Loading Python…", "var(--U)"); log("# loading Python (about 12 MB, once)…", "s");
+    await loadScript(PYO + "pyodide.js");
+    const py = await loadPyodide({indexURL: PYO});
+    const shim = JSON.parse($("shim").textContent);
+    for(const [rel, text] of Object.entries(shim)){
+      const p = "/sim/" + rel; py.FS.mkdirTree(p.slice(0, p.lastIndexOf("/"))); py.FS.writeFile(p, text);
+    }
+    py.runPython("import sys; sys.path.insert(0, '/sim'); import simrun");
+    S.jspi = !!(await py.runPythonAsync("simrun.can_live()"));
+    S.py = py;
+    setMode(S.jspi ? "Python ready · live" : "Python ready · replay", S.jspi ? "var(--L)" : "var(--D)");
+    if(!S.jspi) log("# This browser can't pause Python mid-run, so the simulator computes each run first and then replays it. Buttons, Lift and Hold only work live (Chrome, Edge or the Claude desktop app). The autopilot still runs every step.", "w");
+    else log("# Python ready. Live mode: hub buttons and Lift/Hold work while a program runs.", "g");
+    return py;
+  })();
+  try{ return await S.pyLoading; } catch(e){ S.pyLoading = null; setMode("Python failed to load", "var(--B)"); log("Python failed to load: " + e.message, "e"); throw e; }
+}
+async function pushFiles(){ S.py.globals.set("_fj", JSON.stringify(S.files)); S.py.runPython("simrun.write_files(_fj)"); }
+function pullFiles(){
+  const now = JSON.parse(S.py.runPython("simrun.list_files()"));
+  for(const [k, v] of Object.entries(now)) if(S.files[k] !== v) S.files[k] = v;
+  renderFiles(); fillScriptSel();
+}
+
+window.simBridge = {
+  frame(s){
+    const f = JSON.parse(s);
+    if(S.live){ S.frame = f; pushTele(f); }
+    else if(S.instant){ S.frame = f; }
+    else S.frames.push(f);
+  },
+  out(text, t){
+    if(S.live || S.instant || t === "-1") log(text);
+    else S.outs.push([+t/1000, text]);
+  },
+  buttons(){ return [...S.pressed].join(","); },
+  events(){ const e = JSON.stringify(S.events); S.events = []; return e; },
+  sleep(ms){ return new Promise(r => setTimeout(r, Math.max(0, +ms))); },
+  beep(f, d){ if(S.live && $("sound").checked) beep(+f, +d); },
+};
+let actx = null;
+function beep(f, d){
+  try{ actx = actx || new (window.AudioContext||window.webkitAudioContext)(); const o = actx.createOscillator(), g = actx.createGain();
+    o.type = "square"; o.frequency.value = f; g.gain.value = 0.03; o.connect(g); g.connect(actx.destination); const t = actx.currentTime; o.start(t); o.stop(t + Math.max(0.03, d/1000)); }catch(e){}
+}
+
+function worldCfg(extra){
+  const sp = $("speedSel").value;
+  return Object.assign({ramp_deg:+$("ramp").value, ramp_len:+$("rampLen").value, noise:+$("noise").value,
+    variation:+$("variation").value, battery:+$("battery").value, left_port:$("lp").value, right_port:$("rp").value,
+    scene:S.scene, seed:Math.floor(Math.random()*1e9), speed: sp === "instant" ? 0 : +sp}, extra || {});
+}
+function setRunning(on){
+  S.running = on; $("runBtn").disabled = on; $("stopBtn").disabled = !on && !S.rp; $("allBtn").disabled = on;
+  document.querySelectorAll(".step button").forEach(b => b.disabled = on);
+}
+async function runHub(rel, opt = {}){
+  if(S.running) return null;
+  if(!(rel in S.files)){ log("This folder has no " + rel + ".", "e"); return null; }
+  stopReplay(true);
+  setRunning(true);
+  try{
+    await ensurePy(); await pushFiles();
+    const instant = opt.instant || $("speedSel").value === "instant";
+    S.instant = instant; S.live = S.jspi && !instant && !$("forceReplay").checked;
+    S.frames = []; S.outs = []; S.tele = []; S.match = {tot:0, ok:0, last:null}; S.events = [];
+    const cfg = worldCfg(Object.assign({max_sim_s: (S.live || opt.autopilot) ? 3600 : 90}, opt.cfg || {}));
+    if(!S.live && !opt.autopilot) log("# No live buttons in this mode; the run stops after 90 simulated seconds.", "w");
+    log("\n# ▶ " + rel + (opt.label ? "  (" + opt.label + ")" : "") + (S.live ? "" : instant ? "  [instant]" : "  [computing, then replay]"), "s");
+    S.py.globals.set("_p", "/work/" + rel); S.py.globals.set("_c", JSON.stringify(cfg));
+    S.py.globals.set("_a", opt.autopilot ? JSON.stringify(opt.autopilot) : "");
+    S.py.globals.set("_q", JSON.stringify(opt.patches || [])); S.py.globals.set("_k", opt.capture ? "/work/" + opt.capture : "");
+    S.py.globals.set("_l", S.live ? "1" : "0");
+    const t0 = performance.now();
+    const r = JSON.parse(await S.py.runPythonAsync("simrun.hub(_p, _c, _a, _q, _k, _l)"));
+    pullFiles();
+    if(!S.live && !instant){ startReplay(); }
+    log("# ■ " + rel + " " + r.status + " after " + r.sim_s + " s simulated" + (instant ? " (" + ((performance.now()-t0)/1000).toFixed(1) + " s real)" : "") + (opt.capture ? " → " + opt.capture : ""), r.status === "error" ? "e" : "g");
+    return r;
+  }catch(e){ log("Simulator error: " + e.message, "e"); return null; }
+  finally{ setRunning(false); S.live = false; }
+}
+async function runOffline(rel, args, expand){
+  if(S.running) return null;
+  if(!(rel in S.files)){ log("This folder has no " + rel + ".", "e"); return null; }
+  setRunning(true);
+  try{
+    await ensurePy();
+    if(!S.numpy){ log("# loading numpy…", "s"); await S.py.loadPackage("numpy"); S.numpy = true; }
+    await pushFiles();
+    log("\n# $ python3 " + rel + " " + args.join(" "), "s");
+    S.py.globals.set("_p", "/work/" + rel); S.py.globals.set("_g", JSON.stringify(args)); S.py.globals.set("_x", expand ? "1" : "0");
+    const r = JSON.parse(await S.py.runPythonAsync("simrun.offline(_p, _g, _x)"));
+    pullFiles();
+    return r;
+  }catch(e){ log("Simulator error: " + e.message, "e"); return null; }
+  finally{ setRunning(false); }
+}
+$("runBtn").onclick = () => runHub($("scriptSel").value, {label:"your buttons"});
+$("stopBtn").onclick = () => { if(S.running) S.events.push({type:"stop"}); else stopReplay(false); };
+$("speedSel").onchange = () => { const v = $("speedSel").value; if(S.running && S.live && v !== "instant") S.events.push({type:"speed", v:+v}); };
+
+// ---------------------------------------------------------------- lab steps
+function nextName(prefix){ let n = 1; while(("data_sim/" + prefix + n + ".txt") in S.files) n++; return "data_sim/" + prefix + n + ".txt"; }
+const planOf = n => LABELS.flatMap(l => Array(n).fill(l));
+const MODE_PATCH = m => [["^MODE\\s*=.*$", 'MODE = "' + m + '"']];
+function splitArgs(s){ return (s.match(/"[^"]*"|'[^']*'|\S+/g) || []).map(a => a.replace(/^["']|["']$/g, "")); }
+const STEPS = [
+  {t:"Calibrate", d:"calibrate.py; the autopilot walks the robot through all five conditions",
+   run: o => runHub("calibrate.py", {...o, label:"autopilot", autopilot:{kind:"calib"}})},
+  {t:"Collect training data", d:"collect.py; autopilot runs N trials per label into data_sim/train_sim*.txt",
+   run: o => runHub("collect.py", {...o, label:"autopilot", autopilot:{kind:"trials", plan:planOf(+$("nTrain").value)}, capture:nextName("train_sim")})},
+  {t:"Train", d:"offline/train.py; K sweep, ablation, writes model.py",
+   run: () => runOffline("offline/train.py", splitArgs($("trainArgs").value), false)},
+  {t:"Test on new trials", d:"classify.py in test mode; new trials into data_sim/test_sim*.txt",
+   run: o => runHub("classify.py", {...o, label:"test mode, autopilot", patches:MODE_PATCH("test"), autopilot:{kind:"trials", plan:planOf(+$("nTest").value)}, capture:nextName("test_sim")})},
+  {t:"Evaluate", d:"offline/evaluate.py; accuracy + confusion matrix",
+   run: () => runOffline("offline/evaluate.py", ["data_sim/test_*"], true)},
+  {t:"Live demo", d:"classify.py in live mode; drive the course, then block and hand",
+   run: o => runHub("classify.py", {...o, label:"live mode", patches:MODE_PATCH("live"), autopilot: ($("apLive").checked || !S.jspi || $("forceReplay").checked) ? {kind:"course"} : null})},
+];
+function renderSteps(){
+  const box = $("steps"); box.textContent = "";
+  STEPS.forEach((s, i) => {
+    const d = document.createElement("div"); d.className = "step" + (S.stepsDone.has(i) ? " done" : "");
+    d.innerHTML = '<span class="n"></span><span class="t"></span><button>Run</button><span class="d"></span>';
+    d.querySelector(".n").textContent = i + 1; d.querySelector(".t").textContent = s.t; d.querySelector(".d").textContent = s.d;
+    d.querySelector("button").onclick = () => runStep(i);
+    box.appendChild(d);
+  });
+}
+function hasModel(){ const m = S.files["model.py"] || ""; return !/^X\s*=\s*\[\s*\]/m.test(m); }
+async function runStep(i, o = {}){
+  if((i === 3 || i === 5) && !hasModel()){ log("model.py has no training data yet. Run step 2 (collect) and step 3 (train) first.", "w"); return null; }
+  const el = $("steps").children[i]; el.classList.add("busy");
+  const r = await STEPS[i].run(o);
+  el.classList.remove("busy");
+  if(r && r.status !== "error"){ S.stepsDone.add(i); el.classList.add("done"); }
+  return r;
+}
+$("allBtn").onclick = async () => {
+  for(const i of [1,2,3,4]){ const r = await runStep(i, {instant:true}); if(!r || r.status === "error"){ log("# stopped at step " + (i+1), "e"); return; } }
+  log("# steps 2–5 done. Scroll up for the CV table, ablation and test confusion matrix.", "g");
+};
+
+// ---------------------------------------------------------------- replay
+function startReplay(){
+  if(!S.frames.length) return;
+  S.rp = {t: S.frames[0].t, i:0, j:0, last: performance.now()};
+  $("stopBtn").disabled = false;
+}
+function stopReplay(silent){
+  if(!S.rp) return;
+  for(; S.rp.j < S.outs.length; S.rp.j++) log(S.outs[S.rp.j][1]);
+  if(S.frames.length){ S.frame = S.frames[S.frames.length-1]; }
+  S.rp = null; if(!S.running) $("stopBtn").disabled = true;
+  if(!silent) log("# replay skipped to the end", "s");
+}
+function tickReplay(now){
+  const rp = S.rp; if(!rp) return;
+  const sp = $("speedSel").value, k = sp === "instant" ? 1e9 : (+sp || 20);
+  rp.t += Math.min(0.1, (now - rp.last)/1000) * k; rp.last = now;
+  while(rp.i + 1 < S.frames.length && S.frames[rp.i+1].t <= rp.t){ rp.i++; pushTele(S.frames[rp.i]); }
+  S.frame = S.frames[rp.i];
+  while(rp.j < S.outs.length && S.outs[rp.j][0] <= rp.t){ log(S.outs[rp.j][1]); rp.j++; }
+  if(rp.i >= S.frames.length - 1 && rp.j >= S.outs.length){ S.rp = null; if(!S.running) $("stopBtn").disabled = true; }
+}
+
+// ---------------------------------------------------------------- telemetry
+function pushTele(f){
+  S.tele.push(f); const cut = f.t - 20; while(S.tele.length && S.tele[0].t < cut) S.tele.shift();
+  const ch = f.d && f.d[0] === "char" ? f.d[1] : null, m = S.match;
+  if(m.last !== null && f.run && ch && CHARS.includes(ch)){
+    const dt = Math.max(0, f.t - m.last); m.tot += dt; if(CHARS[LABELS.indexOf(f.truth)] === ch) m.ok += dt;
+  }
+  m.last = f.t;
+}
+
+// ---------------------------------------------------------------- hub UI
+const FONT = {
+  L:["10000","10000","10000","10000","11111"], U:["10001","10001","10001","10001","01110"], D:["11110","10001","10001","10001","11110"],
+  S:["01111","10000","01110","00001","11110"], B:["11110","10001","11110","10001","11110"], ">":["01000","00100","00010","00100","01000"],
+  "?":["01110","10001","00110","00000","00100"], "-":["00000","00000","11111","00000","00000"], "C":["01111","10000","10000","10000","01111"],
+  "0":["01110","10011","10101","11001","01110"],"1":["00100","01100","00100","00100","01110"],"2":["11110","00001","01110","10000","11111"],
+  "3":["11110","00001","00110","00001","11110"],"4":["10010","10010","11111","00010","00010"],"5":["11111","10000","11110","00001","11110"],
+  "6":["01110","10000","11110","10001","01110"],"7":["11111","00010","00100","01000","01000"],"8":["01110","10001","01110","10001","01110"],
+  "9":["01110","10001","01111","00001","01110"]," ":["00000","00000","00000","00000","00000"]};
+const mx = $("matrix"); for(let i=0;i<25;i++) mx.appendChild(document.createElement("div"));
+function drawHub(f){
+  let g = FONT[" "];
+  if(f && f.d){ const v = f.d[0] === "char" ? f.d[1] : String(f.d[1]).slice(-1); g = FONT[v.toUpperCase()] || FONT["?"]; }
+  [...mx.children].forEach((c, i) => c.classList.toggle("on", g[Math.floor(i/5)][i%5] === "1"));
+  const lt = f && f.lt;
+  $("light").style.background = !lt || lt[0] === "NONE" ? "#2a2f36" : `hsl(${lt[1]} ${Math.min(lt[2], 75)}% ${lt[2] < 10 ? lt[3] : 46 + (100-lt[2])/2}%)`;
+}
+document.querySelectorAll("[data-btn]").forEach(b => {
+  const n = b.dataset.btn;
+  b.addEventListener("pointerdown", e => { S.pressed.add(n); b.classList.add("on"); try{ b.setPointerCapture(e.pointerId); }catch(_){} });
+  const up = () => { S.pressed.delete(n); b.classList.remove("on"); };
+  b.addEventListener("pointerup", up); b.addEventListener("pointercancel", up); b.addEventListener("lostpointercapture", up);
+});
+const KEYS = {ArrowLeft:"LEFT", ArrowRight:"RIGHT", Enter:"CENTER", b:"BLUETOOTH", B:"BLUETOOTH"};
+addEventListener("keydown", e => { if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return; const n = KEYS[e.key]; if(n){ S.pressed.add(n); e.preventDefault(); } });
+addEventListener("keyup", e => { const n = KEYS[e.key]; if(n) S.pressed.delete(n); });
+
+// ---------------------------------------------------------------- scenes + world
+const SCENES = [["level","Level"],["uphill","Uphill"],["downhill","Downhill"],["block","On block"],["wall","At wall"],["hand","By hand"],["course","Course"]];
+for(const [k, name] of SCENES){
+  const b = document.createElement("button"); b.textContent = name; b.dataset.scene = k;
+  b.onclick = () => { S.scene = k; markScene(); if(S.running && S.live) S.events.push({type:"scene", scene:k}); else S.frame = null; };
+  $("scenes").appendChild(b);
+}
+function markScene(){ document.querySelectorAll("#scenes button").forEach(b => b.classList.toggle("on", b.dataset.scene === S.scene)); }
+markScene();
+$("liftBtn").onclick = () => { const on = !(S.frame && S.frame.lift); if(S.running && S.live) S.events.push({type:"lift", on}); else log("Lift works while a program runs in live mode. To start on a block, pick “On block”.", "w"); };
+$("holdBtn").onclick = () => { const on = !(S.frame && S.frame.held); if(S.running && S.live) S.events.push({type:"hold", on}); else log("Hold works while a program runs in live mode. To start held, pick “By hand”.", "w"); };
+for(const id of ["ramp","rampLen","noise","variation","battery"]){
+  const i = $(id), o = $(id + "O"); const f = () => { o.textContent = i.value; if(!S.running) S.frame = null; if(S.running && S.live) S.events.push({type:"cfg", [id]: +i.value}); };
+  i.oninput = f; f();
+}
+for(const [id, def] of [["lp","A"],["rp","B"]]){ const s = $(id); for(const p of "ABCDEF"){ const o = document.createElement("option"); o.value = o.textContent = p; s.appendChild(o); } s.value = def; }
+
+// preview geometry (mirrors simcore.build_course / place, no jitter)
+function previewFrame(){
+  const a = +$("ramp").value * Math.PI/180, L = +$("rampLen").value, T = 500, f1 = 1200, f2 = 1200;
+  const hx = L*Math.cos(a), hh = L*Math.sin(a);
+  const segs = [[0,f1,0,0],[f1,f1+hx,0,hh/hx],[f1+hx,f1+hx+T,hh,0],[f1+hx+T,f1+2*hx+T,hh,-hh/hx],[f1+2*hx+T,f1+2*hx+T+f2,0,0]];
+  const xw = f1+2*hx+T+f2;
+  const pos = {level:200, uphill:f1-60, downhill:f1+hx+T-60, block:400, wall:xw-90, hand:400, course:200}[S.scene];
+  const fr = {t:0, x:pos, segs, xw, lift:S.scene==="block", held:S.scene==="hand", wall:false, d:["char"," "], lt:["NONE",0,0,0], wa:0, p:0, truth:"LEVEL"};
+  fr.y = hOf(fr, pos); fr.p = (S.scene==="block") ? 0 : Math.atan2(hOf(fr,pos+60)-hOf(fr,pos-60), 120)*180/Math.PI;
+  return fr;
+}
+function hOf(f, x){ for(const [x0,x1,h0,sl] of f.segs) if(x <= x1) return h0 + sl*(Math.max(x,x0)-x0); return 0; }
+
+// ---------------------------------------------------------------- drawing
+const cv = $("cv"), ctx = cv.getContext("2d"), chart = $("chart"), cctx = chart.getContext("2d");
+function fit(c, g){ const r = c.getBoundingClientRect(), dpr = devicePixelRatio || 1; if(c.width !== Math.round(r.width*dpr) || c.height !== Math.round(r.height*dpr)){ c.width = Math.round(r.width*dpr); c.height = Math.round(r.height*dpr); } g.setTransform(dpr,0,0,dpr,0,0); return r; }
+let camX = 600;
+const probe = document.createElement("span"); probe.style.display = "none"; document.body.appendChild(probe);
+const cssCache = {}; let cssStamp = 0;
+function css(n){                       // resolve light-dark() variables to a colour canvas understands
+  const k = n + (document.documentElement.dataset.theme || "") + matchMedia("(prefers-color-scheme: dark)").matches;
+  if(cssCache[k]) return cssCache[k];
+  probe.style.color = "var(" + n + ")"; return cssCache[k] = getComputedStyle(probe).color;
+}
+function drawScene(f){
+  const r = fit(cv, ctx), W = r.width, H = r.height;
+  ctx.clearRect(0,0,W,H);
+  const sc = Math.max(0.14, Math.min(0.62, W / 1900)), base = H * 0.80;
+  camX += ((f.x + 180) - camX) * 0.12; if(Math.abs((f.x+180) - camX) > 2500) camX = f.x + 180;
+  const X = x => W/2 + (x - camX)*sc, Y = h => base - h*sc;
+  const ink = css("--track"), floor = css("--floor"), muted = css("--muted");
+  // floor body
+  ctx.beginPath(); ctx.moveTo(X(-500), H); ctx.lineTo(X(-500), Y(0));
+  for(const [x0,x1,h0,sl] of f.segs){ ctx.lineTo(X(x0), Y(h0)); ctx.lineTo(X(x1), Y(h0 + sl*(x1-x0))); }
+  ctx.lineTo(X(f.xw + 600), Y(0)); ctx.lineTo(X(f.xw + 600), H); ctx.closePath(); ctx.fillStyle = floor; ctx.fill();
+  // ramp tint
+  for(const [x0,x1,h0,sl] of f.segs){ if(!sl) continue;
+    ctx.beginPath(); ctx.moveTo(X(x0), Y(h0)); ctx.lineTo(X(x1), Y(h0+sl*(x1-x0))); ctx.lineTo(X(x1), Y(0)); ctx.lineTo(X(x0), Y(0)); ctx.closePath();
+    ctx.fillStyle = (sl > 0 ? LCOL.UPHILL : LCOL.DOWNHILL) + "22"; ctx.fill(); }
+  ctx.beginPath(); ctx.moveTo(X(-500), Y(0)); for(const [x0,x1,h0,sl] of f.segs){ ctx.lineTo(X(x0), Y(h0)); ctx.lineTo(X(x1), Y(h0+sl*(x1-x0))); }
+  ctx.lineTo(X(f.xw), Y(0)); ctx.strokeStyle = ink; ctx.lineWidth = 2.5; ctx.stroke();
+  // ruler
+  ctx.fillStyle = muted; ctx.font = "12px Figtree, sans-serif"; ctx.textAlign = "center";
+  for(let m = 0; m <= f.xw; m += 500){ const px = X(m); if(px < -20 || px > W+20) continue; ctx.fillRect(px-0.5, base+4, 1, 6); ctx.fillText((m/1000).toFixed(1) + " m", px, base + 24); }
+  // wall
+  ctx.fillStyle = "#8a9099"; ctx.fillRect(X(f.xw), Y(420), 60*sc + 6, 420*sc); ctx.fillStyle = ink; ctx.fillRect(X(f.xw), Y(420), 3, 420*sc);
+  // block
+  const gh = hOf(f, f.x);
+  let lift = 0;
+  if(f.lift){ const bh = 60; ctx.fillStyle = "#b98a5a"; ctx.fillRect(X(f.x - 70), Y(gh + bh), 140*sc, bh*sc); ctx.strokeStyle = "#7c5a37"; ctx.strokeRect(X(f.x-70), Y(gh+bh), 140*sc, bh*sc); lift = bh + 14; }
+  // robot
+  ctx.save(); ctx.translate(X(f.x), Y(gh + lift)); ctx.rotate(-f.p*Math.PI/180); ctx.scale(sc, sc);
+  const R = 30;
+  ctx.fillStyle = "#e9ecef"; ctx.strokeStyle = "#353a41"; ctx.lineWidth = 3/sc*0.6;
+  roundRect(-100, -R-95, 190, 80, 12); ctx.fill(); ctx.stroke();               // chassis
+  ctx.fillStyle = "#f7f8f9"; roundRect(-70, -R-150, 120, 58, 10); ctx.fill(); ctx.stroke();   // hub
+  const lt = f.lt; ctx.fillStyle = !lt || lt[0]==="NONE" ? "#40464e" : `hsl(${lt[1]} ${Math.min(lt[2], 75)}% ${lt[2] < 10 ? lt[3] : 46}%)`;
+  roundRect(-30, -R-160, 40, 10, 5); ctx.fill();
+  ctx.fillStyle = "#14171b"; roundRect(-55, -R-140, 90, 40, 6); ctx.fill();
+  const ch = f.d && f.d[0]==="char" ? f.d[1] : ""; const g = FONT[(ch||" ").toUpperCase()] || FONT["?"];
+  for(let i=0;i<25;i++){ ctx.fillStyle = g[Math.floor(i/5)][i%5]==="1" ? "#ffd8a0" : "#2a2f36"; ctx.fillRect(-35 + (i%5)*11, -R-136 + Math.floor(i/5)*7, 8, 5); }
+  ctx.fillStyle = "#353a41"; ctx.beginPath(); ctx.arc(75, -9, 9, 0, 7); ctx.fill();            // caster
+  ctx.beginPath(); ctx.arc(0, -R, R, 0, 7); ctx.fillStyle = "#23272c"; ctx.fill();               // wheel
+  ctx.strokeStyle = "#9aa1aa"; ctx.lineWidth = 3;
+  for(let k=0;k<5;k++){ const a = -(f.wa*Math.PI/180) + k*2*Math.PI/5; ctx.beginPath(); ctx.moveTo(0,-R); ctx.lineTo(Math.cos(a)*R*0.8, -R + Math.sin(a)*R*0.8); ctx.stroke(); }
+  ctx.fillStyle = "#c9ced5"; ctx.beginPath(); ctx.arc(0, -R, 7, 0, 7); ctx.fill();
+  if(f.held){ ctx.fillStyle = "#e0b48f"; ctx.strokeStyle = "#a7774f"; ctx.lineWidth = 3;
+    roundRect(-60, -R-260, 110, 90, 30); ctx.fill(); ctx.stroke(); for(let k=0;k<4;k++){ roundRect(-58 + k*27, -R-185, 22, 45, 10); ctx.fill(); ctx.stroke(); } }
+  ctx.restore();
+  if(f.held){ ctx.fillStyle = muted; ctx.textAlign = "center"; ctx.fillText("held by hand", X(f.x), Y(gh) - 320*sc); }
+}
+function roundRect(x, y, w, h, r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+
+function drawChart(){
+  const r = fit(chart, cctx), W = r.width, H = r.height, g = cctx;
+  g.clearRect(0,0,W,H);
+  const muted = css("--muted"), line = css("--line");
+  const T = S.tele, pad = W < 520 ? 84 : 124, w = W - pad - 12;
+  const lanes = [["pitch (°)", f => f.p, -20, 20, css("--ink")], [W < 520 ? "speed" : "wheel speed (°/s)", f => f.spd, -50, 450, "#0a5cff"], [W < 520 ? "load" : "motor load (mNm)", f => f.load, -30, 130, "#d6453d"]];
+  const bandH = 12, laneH = (H - 2*bandH - 22) / lanes.length;
+  const t1 = T.length ? T[T.length-1].t : 20, t0 = t1 - 20, X = t => pad + (t - t0)/20*w;
+  g.font = "12px Figtree, sans-serif"; g.textAlign = "right"; g.textBaseline = "middle";
+  g.font = "12.5px Figtree, sans-serif";
+  lanes.forEach(([name, fn, lo, hi, col], i) => {
+    const y0 = 6 + i*laneH, Yv = v => y0 + laneH - 4 - (Math.max(lo, Math.min(hi, v)) - lo)/(hi-lo)*(laneH - 8);
+    g.fillStyle = muted; g.fillText(name, pad - 8, y0 + laneH/2);
+    g.strokeStyle = line; g.lineWidth = 1; g.beginPath(); g.moveTo(pad, Yv(0)); g.lineTo(pad + w, Yv(0)); g.stroke();
+    if(T.length > 1){ g.strokeStyle = col; g.lineWidth = 1.6; g.beginPath(); T.forEach((f, k) => { const x = X(f.t), y = Yv(fn(f)); k ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); }
+  });
+  const yb = 6 + lanes.length*laneH + 2;
+  g.fillStyle = muted; g.fillText("truth", pad - 8, yb + bandH/2); g.fillText("hub shows", pad - 8, yb + bandH + 4 + bandH/2);
+  for(let k = 1; k < T.length; k++){
+    const a = T[k-1], b = T[k], x = X(a.t), wx = Math.max(1, X(b.t) - x + 0.5);
+    g.fillStyle = LCOL[a.truth]; g.fillRect(x, yb, wx, bandH);
+    const ch = a.d && a.d[0]==="char" ? a.d[1] : ""; const i = CHARS.indexOf(ch);
+    if(ch && i >= 0 && a.run){ g.fillStyle = LCOL[LABELS[i]]; g.fillRect(x, yb + bandH + 4, wx, bandH); }
+  }
+  if(!T.length){ g.textAlign = "center"; g.fillStyle = muted; g.fillText("Traces show here while a program runs: pitch, wheel speed, motor load, and truth vs. what the hub shows.", pad + w/2, H/2); }
+}
+function chipHTML(text, color){ const s = document.createElement("span"); s.className = "chip"; const i = document.createElement("i"); if(color) i.style.background = color; s.appendChild(i); s.appendChild(document.createTextNode(text)); return s; }
+function drawOverlay(f){
+  const o = $("ovl"); o.textContent = "";
+  o.appendChild(chipHTML("Truth: " + f.truth, LCOL[f.truth]));
+  const ch = f.d && f.d[0]==="char" ? f.d[1] : ""; const i = CHARS.indexOf(ch);
+  if(ch && i >= 0) o.appendChild(chipHTML("Hub shows: " + ch + (f.run ? (LABELS[i] === f.truth ? "  ✓" : "  ✗") : ""), LCOL[LABELS[i]]));
+  if(f.ap) o.appendChild(chipHTML(f.ap, null));
+}
+function readouts(f){
+  $("rTruth").textContent = f.truth; $("rTruth").style.color = LCOL[f.truth];
+  $("rPitch").textContent = f.p.toFixed(1) + "°";
+  $("rSpd").textContent = f.spd === undefined ? "–" : Math.round(f.spd) + " °/s";
+  $("rLoad").textContent = f.load === undefined ? "–" : f.load.toFixed(0) + " mNm";
+  $("rAx").textContent = f.ax === undefined ? "–" : f.ax + " mm/s²";
+  $("rMatch").textContent = S.match.tot > 1 ? Math.round(100*S.match.ok/S.match.tot) + "% of " + S.match.tot.toFixed(0) + " s" : "–";
+  $("simTime").textContent = f.t ? "t = " + f.t.toFixed(1) + " s" : "";
+  $("liftBtn").classList.toggle("on", !!f.lift); $("holdBtn").classList.toggle("on", !!f.held);
+}
+function loop(now){
+  tickReplay(now);
+  const f = S.frame || previewFrame();
+  try{ drawScene(f); drawChart(); drawOverlay(f); drawHub(f); readouts(f); }catch(e){ console.error(e); }
+  requestAnimationFrame(loop);
+}
+
+// ---------------------------------------------------------------- boot
+setFiles(BUILTIN, "Built-in copy of your Lab4 code");
+try{ const p = localStorage.getItem("lab4sim.path"); if(p) $("pathIn").value = p; }catch(e){}
+log("Terrain Robot Simulator. Run the lab steps on the right, or pick a script above and press Run to drive it with the hub buttons yourself.", "s");
+log("Python loads the first time you run something.", "s");
+requestAnimationFrame(loop);
+
+(async () => {
+  try{
+    if(!window.claude?.use) return;
+    const [desk, dl] = await Promise.all([window.claude.use("desktop").catch(() => null), window.claude.use("downloads").catch(() => null)]);
+    S.desktop = desk; S.downloads = dl;
+    if(desk?.fs){
+      $("deskRow").style.display = ""; $("srcNote").textContent = "Desktop app: load your folder by path, or keep using the built-in copy.";
+      try{ desk.app.dock.setIcon(drawIcon()).catch(() => {}); }catch(e){}
+    } else if(desk?.install && (await desk.install.state()) === "available"){
+      $("installRow").style.display = "";
+      $("installBtn").onclick = () => desk.install.request().catch(e => log("Install: " + e.message, "w"));
+    }
+    renderFiles();
+  }catch(e){}
+})();
+function drawIcon(){
+  const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d");
+  g.fillStyle = "#15181c"; g.beginPath(); g.roundRect(0,0,256,256,56); g.fill();
+  g.fillStyle = "#e8871e"; g.beginPath(); g.moveTo(30,200); g.lineTo(226,110); g.lineTo(226,200); g.closePath(); g.fill();
+  g.fillStyle = "#e9ecef"; g.save(); g.translate(130,140); g.rotate(-0.43); g.fillRect(-50,-46,100,40); g.fillStyle="#2e9e5b"; g.fillRect(-20,-56,40,10);
+  g.fillStyle = "#23272c"; g.beginPath(); g.arc(-10,0,18,0,7); g.fill(); g.restore();
+  return c.toDataURL("image/png");
+}
+}
+</script>
+</body>
+</html>
