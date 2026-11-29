@@ -60,12 +60,12 @@ FEATURE_NAMES = [
 # 3. SENSOR SNAPSHOT -- read every sensor ONCE per sample (Lab 3 pattern)
 # ----------------------------------------------------------------------------
 def sample():
-    pitch, roll = hub.imu.tilt()
-    a = hub.imu.acceleration()
-    g = hub.imu.angular_velocity()
-    amag = sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])
-    gmag = sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2])
-    spd = (left_motor.speed() + right_motor.speed()) / 2
+    pitch, roll = hub.imu.tilt() # pitch and roll angles in degrees
+    a = hub.imu.acceleration() # acceleration vector (x, y, z) in mm/s^2
+    g = hub.imu.angular_velocity() # angular velocity vector (x, y, z) in deg/s
+    amag = sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]) # magnitude of acceleration vector
+    gmag = sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]) # magnitude of angular velocity vector
+    spd = (left_motor.speed() + right_motor.speed()) / 2 # average wheel speed in deg/s
     load = (left_motor.load() + right_motor.load()) / 2
     return (pitch, FWD_SIGN * a[FWD_AXIS], amag, gmag, spd, load)
 
@@ -76,9 +76,7 @@ def record_window(n=WINDOW):
     timer = StopWatch()
     for i in range(n):
         win.append(sample())
-        target = (i + 1) * SAMPLE_MS
-        while timer.time() < target:
-            wait(1)
+        wait(SAMPLE_MS)
     return win
 
 
