@@ -38,7 +38,7 @@ COLORS = [Color.GREEN, Color.ORANGE, Color.CYAN, Color.MAGENTA, Color.RED]
 CMD_SPEED = 270      # wheel speed, deg/s  (~140 mm/s with 60 mm wheels)
 SAMPLE_MS = 20       # sampling period (same as Lab 3 LOOP_MS)
 WINDOW = 50          # samples per feature window -> 1.0 s
-SETTLE_MS = 500      # ignore the start-up transient after the motors start
+SETTLE_MS = 1000      # ignore the start-up transient after the motors start
 COUNTDOWN_MS = 1500  # time to let go of the robot after pressing CENTER
 
 # If calibrate.py shows the forward direction is a different IMU axis,
