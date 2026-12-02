@@ -1,4 +1,5 @@
 # Lab 4 – Learning-Based Terrain Classification (KNN)
+# AI usage disclosure: We use AI tools to get implementation recommandation
 
 Classes: **L**evel, **U**phill, **D**ownhill, **S**lip (on a block), **B**locked.
 

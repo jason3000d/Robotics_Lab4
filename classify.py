@@ -17,7 +17,7 @@ from robot import *
 import model
 
 MODE = "live"        # "live" or "test"
-STEP = 12            # new samples between live classifications (~0.25 s)
+STEP = 6            # new samples between live classifications (~0.25 s)
 CONFIRM = 2          # same prediction this many times in a row before display changes
 TEST_WINDOWS = 3     # windows per test trial (match collect.py N_WINDOWS)
 
